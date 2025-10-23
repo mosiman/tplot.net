@@ -44,18 +44,19 @@ type PlotBounds = {
 
 // Plot the data
 
-let createCanvas (width: int) (height: int): Canvas =
-    Array2D.create width height ' '
+// Canvas Length1 is height, Length2 is width
+let createCanvas (height: int) (width: int): Canvas =
+    Array2D.create height width ' '
 
 let setCell (row: int) (col: int) (c: char) (cvs: Canvas) =
     cvs[row,col] <- c
 
-let drawBox (x: int) (y: int) (width: int) (height: int) (cvs: Canvas) =
-    let boxCvs = createCanvas width height
+let drawBox (x: int) (y: int) (height: int) (width: int) (cvs: Canvas) =
+    let boxCvs = createCanvas height width
     // Draw the box on boxCvx, then blit it on to the main canvas
     // Draw the corners first
     setCell 0 0 UnicodeMarkers.BoxCornerTL boxCvs
-    setCell 0 (width - 1)UnicodeMarkers.BoxCornerTR boxCvs
+    setCell 0 (width - 1) UnicodeMarkers.BoxCornerTR boxCvs
     setCell (height - 1) 0 UnicodeMarkers.BoxCornerBL boxCvs
     setCell (height - 1) (width - 1) UnicodeMarkers.BoxCornerBR boxCvs
 
@@ -69,7 +70,7 @@ let drawBox (x: int) (y: int) (width: int) (height: int) (cvs: Canvas) =
         setCell row 0 UnicodeMarkers.BoxV boxCvs
         setCell row (width - 1) UnicodeMarkers.BoxV boxCvs
 
-    Array2D.blit boxCvs 0 0 cvs x y width height
+    Array2D.blit boxCvs 0 0 cvs x y height width
 
 
 let uglyBresenham (x0: int) (y0: int) (x1: int) (y1: int): (int*int) list =
@@ -160,37 +161,41 @@ let RenderSparkLine (sl: SparkLine): Canvas =
     let cvs = createCanvas 1 sl.Width
     let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
 
-    printfn "Values: %A" sl.Values
-
     // First, bucket values into sl.Width buckets
-    // Simple bucketing for now
     // If sl.Width > sl.Values.Length then there are only sl.Values.Length buckets
     let buckets = List.splitInto sl.Width (List.ofArray sl.Values)
-
-    printfn "Buckets: %A" buckets
 
     // For now, assume we can use the average of each to represent each bucket
     let bucketRepresentatives = List.map (fun vals -> List.average vals) buckets
 
-    printfn "BucketReps: %A" bucketRepresentatives
-
     let bucketMax = List.max bucketRepresentatives
     let bucketMin = List.min bucketRepresentatives
 
-    // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7
+    // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7 (corresponding to indexes in chars)
     let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
-
-    printfn "ScaledBucketReps: %A" scaledBucketReps
 
     // plot each char, rounding the scaledBucketReps such that they map to an index of chars
     for xi in 0 .. buckets.Length - 1 do
         let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-        printfn "xi: %A charsIdx %A" xi charsIdx
         setCell 0 xi chars[charsIdx] cvs
-
-    printfn "Done sparkline"
     cvs
-        
+
+let blitCanvas (source: Canvas) (destRow: int) (destCol: int) (dest: Canvas) =
+    // Copy source onto dest at position destRow, destCol
+    let sourceHeight = Array2D.length1 source
+    let sourceWidth = Array2D.length2 source
+    let destHeight = Array2D.length1 dest
+    let destWidth = Array2D.length2 dest
+    
+    // Calculate how much space is available in dest
+    let availableHeight = destHeight - destRow
+    let availableWidth = destWidth - destCol
+    
+    // Take the minimum of source size and available space
+    let blittedHeight = min sourceHeight availableHeight
+    let blittedWidth = min sourceWidth availableWidth
+    
+    Array2D.blit source 0 0 dest destRow destCol blittedHeight blittedWidth
 
 let octantTestCases = [
     [0; 0; 5; 3], "Octant 1";
@@ -232,6 +237,10 @@ let sparklineDemo() =
         Width = 10
     }
     let sparkLineCvs = RenderSparkLine sl
-    plotCanvas sparkLineCvs
+
+    let cvs = createCanvas 20 40
+    drawBox 0 0 20 40 cvs
+    blitCanvas sparkLineCvs 1 1 cvs
+    plotCanvas cvs
 
 sparklineDemo()
