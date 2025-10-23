@@ -146,6 +146,52 @@ let plotCanvas(c: Canvas) =
     ()
 
 
+// Always 1 block high for now
+type SparkLine = {
+    Values: float[]
+    Width: int
+}
+
+// Renders a sparkline onto a canvas of height 1 and width sl.Width
+// Note that if the width is longer than the number of values, then
+// the sparkline is only generated with sl.Values.Length columns,
+// and it is left-justified. The canvas width remains as sl.Width
+let RenderSparkLine (sl: SparkLine): Canvas =
+    let cvs = createCanvas 1 sl.Width
+    let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
+
+    printfn "Values: %A" sl.Values
+
+    // First, bucket values into sl.Width buckets
+    // Simple bucketing for now
+    // If sl.Width > sl.Values.Length then there are only sl.Values.Length buckets
+    let buckets = List.splitInto sl.Width (List.ofArray sl.Values)
+
+    printfn "Buckets: %A" buckets
+
+    // For now, assume we can use the average of each to represent each bucket
+    let bucketRepresentatives = List.map (fun vals -> List.average vals) buckets
+
+    printfn "BucketReps: %A" bucketRepresentatives
+
+    let bucketMax = List.max bucketRepresentatives
+    let bucketMin = List.min bucketRepresentatives
+
+    // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7
+    let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
+
+    printfn "ScaledBucketReps: %A" scaledBucketReps
+
+    // plot each char, rounding the scaledBucketReps such that they map to an index of chars
+    for xi in 0 .. buckets.Length - 1 do
+        let charsIdx = int(Math.Round(scaledBucketReps[xi]))
+        printfn "xi: %A charsIdx %A" xi charsIdx
+        setCell 0 xi chars[charsIdx] cvs
+
+    printfn "Done sparkline"
+    cvs
+        
+
 let octantTestCases = [
     [0; 0; 5; 3], "Octant 1";
     [0; 0; 3; 5], "Octant 2";
@@ -178,3 +224,14 @@ for coords,testname in octantTestCases do
     plotCanvas cvs3
 
     Console.WriteLine "================================"
+
+
+let sparklineDemo() =
+    let sl: SparkLine = {
+        Values = [| 10.0; 15.0; 12.0; 20.0; 8.0; 10.0; 15.0; 12.0 |]
+        Width = 10
+    }
+    let sparkLineCvs = RenderSparkLine sl
+    plotCanvas sparkLineCvs
+
+sparklineDemo()
