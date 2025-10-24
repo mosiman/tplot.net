@@ -197,41 +197,41 @@ let blitCanvas (source: Canvas) (destRow: int) (destCol: int) (dest: Canvas) =
     
     Array2D.blit source 0 0 dest destRow destCol blittedHeight blittedWidth
 
-let octantTestCases = [
-    [0; 0; 5; 3], "Octant 1";
-    [0; 0; 3; 5], "Octant 2";
-    [0; 0; -3; 5], "Octant 3";
-    [0; 0; -5; 3], "Octant 4";
-    [0; 0; -5; -3], "Octant 5";
-    [0; 0; -3; -5], "Octant 6";
-    [0; 0; 3; -5], "Octant 7";
-    [0; 0; 5; -3], "Octant 8";
-]
+let bresenhamDemo() =
+    let octantTestCases = [
+        [0; 0; 5; 3], "Octant 1";
+        [0; 0; 3; 5], "Octant 2";
+        [0; 0; -3; 5], "Octant 3";
+        [0; 0; -5; 3], "Octant 4";
+        [0; 0; -5; -3], "Octant 5";
+        [0; 0; -3; -5], "Octant 6";
+        [0; 0; 3; -5], "Octant 7";
+        [0; 0; 5; -3], "Octant 8";
+    ]
 
+    for coords,testname in octantTestCases do
+        // Translate everything over (10,10) so that it is in the middle of the box
 
-for coords,testname in octantTestCases do
-    // Translate everything over (10,10) so that it is in the middle of the box
+        let x0 = coords[0] + 10
+        let y0 = coords[1] + 10
+        let x1 = coords[2] + 10
+        let y1 = coords[3] + 10
 
-    let x0 = coords[0] + 10
-    let y0 = coords[1] + 10
-    let x1 = coords[2] + 10
-    let y1 = coords[3] + 10
+        Console.WriteLine $"Test (ugly bresenham): {testname}. ({x0},{y0}) to ({x1},{y1})"
+        let cvs3 = createCanvas 20 20
+        drawBox 0 0 20 20 cvs3
+        let bp = uglyBresenham x0 y0 x1 y1
+        bp
+        |> List.iter (fun (x,y) ->
+            setCell x y '█' cvs3
+        )
+        plotCanvas cvs3
 
-    Console.WriteLine $"Test (ugly bresenham): {testname}. ({x0},{y0}) to ({x1},{y1})"
-    let cvs3 = createCanvas 20 20
-    drawBox 0 0 20 20 cvs3
-    let bp = uglyBresenham x0 y0 x1 y1
-    printfn "uglyBresenham: %A" bp
-    bp
-    |> List.iter (fun (x,y) ->
-        setCell x y '█' cvs3
-    )
-    plotCanvas cvs3
-
-    Console.WriteLine "================================"
+        Console.WriteLine "================================"
 
 
 let sparklineDemo() =
+    Console.WriteLine "----- SPARKLINE AND BLITTING DEMO -----"
     let sl: SparkLine = {
         Values = [| 10.0; 15.0; 12.0; 20.0; 8.0; 10.0; 15.0; 12.0 |]
         Width = 10
