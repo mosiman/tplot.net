@@ -2,6 +2,18 @@
 
 open System;
 
+type AxisConfig = {
+    Min: float // used to scale the input data to the axis.
+    Max: float
+}
+
+type PlotRegion = {
+    Width: int // terminal columns
+    Height: int // terminal rows
+    XAxis: AxisConfig
+    YAxis: AxisConfig
+}
+
 type PlotBounds = {
     MinX: float
     MaxX: float
@@ -190,3 +202,31 @@ module Drawing =
             Canvas.SetCell 0 xi chars[charsIdx] cvs
         cvs
         
+module Chart =
+    // Note: x,y are in cartesian, they will be translated to terminal domain.
+    // Returns None if the input coordinates fall outside the plot region
+    let ScalePointToPlot (region: PlotRegion) (x: float) (y: float): (int * int) option = 
+        if x > region.XAxis.Max || x < region.XAxis.Min || y > region.YAxis.Max || y < region.YAxis.Min then
+            None
+        else
+            // Convert these into terminal coordinates
+            // Note that the Y value should be "flipped"
+
+            let shiftedX = x - region.XAxis.Min
+            let shiftedY = y - region.YAxis.Min
+
+            // scaledX should be between [0, region.Width - 1]
+            // scaledY should be between [0, region.Height - 1]
+            let scaledX = float(region.Width - 1) * (shiftedX / (region.XAxis.Max - region.XAxis.Min))
+            let scaledY = float(region.Height - 1) * (shiftedY / (region.YAxis.Max - region.YAxis.Min))
+
+            let scaledXPos = int(Math.Round scaledX)
+            let scaledYPos = (region.Height - 1) - int(Math.Round scaledY)
+
+            Some (scaledXPos, scaledYPos)
+    
+
+
+
+
+
