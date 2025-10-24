@@ -14,15 +14,7 @@
         # Verrrrrry jank
         # Mostly LLM'd, so it feels hella duct-taped
         # https://claude.ai/chat/eb3b60eb-600a-4dd5-9433-b0ac2559835d
-        # But at least it builds for now so whatever, I'll leave it in.
-        # fflat still doesn't work:
-        #    lld: error: unable to find library -ldl
-        #    lld: error: unable to find library -lm
-        #    lld: error: unable to find library -lz
-        #    lld: error: unable to find library -lc
-        #    lld: error: unable to find library -lrt
-        #    lld: error: unable to find library -lgcc_s
-        #    lld: error: unable to find library -lpthread
+        # https://claude.ai/chat/630b6156-a13f-4e94-adab-967af4501b05
         fflat-unwrapped = pkgs.buildDotnetGlobalTool {
           pname = "fflat";
           version = "2.0.7";
@@ -42,6 +34,7 @@
           ];
           
           # Ignore missing dependencies - some may not be needed for core functionality
+          # We'll worry about these when we need to?
           autoPatchelfIgnoreMissingDeps = [ 
             "libc++abi.so.1"
             "libicui18n.so"
@@ -49,13 +42,32 @@
             "libssl.so"
           ];
 
-          # Keep glibc directory structure but remove conflicting libraries
           postInstall = ''
-            # Remove bundled glibc libraries that conflict with system, but keep the directory
-            find $out -path "*/lib/linux/*/glibc/*.so*" -type f -delete 2>/dev/null || true
-            find $out -path "*/lib/linux/*/glibc/ld-linux*" -type f -delete 2>/dev/null || true
+            # Find the glibc directory
+            GLIBC_DIR=$(find $out -type d -path "*/lib/linux/*/glibc" | head -n1)
             
-            # Set rpath for libobjwriter.so to find libc++abi.so.1
+            if [ -n "$GLIBC_DIR" ]; then
+              # Remove bundled libraries
+              rm -f "$GLIBC_DIR"/*.so* "$GLIBC_DIR"/ld-linux*
+              
+              # Symlink system libraries (both versioned and unversioned)
+              ln -s ${pkgs.glibc}/lib/libc.so.6 "$GLIBC_DIR/"
+              ln -s ${pkgs.glibc}/lib/libc.so.6 "$GLIBC_DIR/libc.so"
+              ln -s ${pkgs.glibc}/lib/libdl.so.2 "$GLIBC_DIR/"
+              ln -s ${pkgs.glibc}/lib/libdl.so.2 "$GLIBC_DIR/libdl.so"
+              ln -s ${pkgs.glibc}/lib/libm.so.6 "$GLIBC_DIR/"
+              ln -s ${pkgs.glibc}/lib/libm.so.6 "$GLIBC_DIR/libm.so"
+              ln -s ${pkgs.glibc}/lib/libpthread.so.0 "$GLIBC_DIR/"
+              ln -s ${pkgs.glibc}/lib/libpthread.so.0 "$GLIBC_DIR/libpthread.so"
+              ln -s ${pkgs.glibc}/lib/librt.so.1 "$GLIBC_DIR/"
+              ln -s ${pkgs.glibc}/lib/librt.so.1 "$GLIBC_DIR/librt.so"
+              ln -s ${pkgs.zlib}/lib/libz.so.1 "$GLIBC_DIR/"
+              ln -s ${pkgs.zlib}/lib/libz.so.1 "$GLIBC_DIR/libz.so"
+              ln -s ${pkgs.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 "$GLIBC_DIR/"
+              ln -s ${pkgs.stdenv.cc.cc.lib}/lib/libgcc_s.so.1 "$GLIBC_DIR/libgcc_s.so"
+            fi
+            
+            # Patch libobjwriter.so
             if [ -f $out/lib/fflat/.store/fflat/2.0.7/fflat/2.0.7/tools/net9.0/any/libobjwriter.so ]; then
               patchelf --set-rpath "${pkgs.lib.makeLibraryPath [ pkgs.libcxx pkgs.stdenv.cc.cc.lib pkgs.zlib ]}" \
                 $out/lib/fflat/.store/fflat/2.0.7/fflat/2.0.7/tools/net9.0/any/libobjwriter.so
