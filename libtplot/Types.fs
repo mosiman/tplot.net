@@ -1,11 +1,20 @@
 namespace libtplot
 
+// Point refers to a "mathematical" point on an XY cartesian plane
+type Point = { X: float; Y: float }
+
+// Pixel refers to a specific terminal cell determined by row / column
+// Note that rows increases in the downwards direction
+// Note that the convention for matrices is to index by [row,col] whereas a
+//     a mathematical point is often indexed [x,y] (swapped)
+type Pixel = { Row: int; Col: int}
+
 type AxisConfig = {
     Min: float // used to scale the input data to the axis.
     Max: float
 }
 
-type PlotRegion = {
+type DataRegion = {
     Width: int // terminal columns
     Height: int // terminal rows
     XAxis: AxisConfig
@@ -13,10 +22,9 @@ type PlotRegion = {
 }
 
 type SubCell = {
-    Col: int // terminal column (x)
-    Row: int // terminal row (-y)
+    Pixel: Pixel
     SubX: int // Sub-position depending on the resolution: standard, dual, quad, etc
-    SubY: int
+    SubY: int // SubX, SubY follow "cartesian domain" (y is upwards) but is not a Point because they are ints.
 }
 
 

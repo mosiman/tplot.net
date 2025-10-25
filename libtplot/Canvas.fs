@@ -10,10 +10,10 @@ module Canvas =
         Array2D.create height width ' '
 
     // Not the most functional -- rethink this later?
-    let SetCell (row: int) (col: int) (c: char) (cvs: Canvas) =
-        cvs[row,col] <- c
+    let SetCell (p: Pixel) (c: char) (cvs: Canvas) =
+        cvs[p.Row,p.Col] <- c
 
-    let Blit (source: Canvas) (destRow: int) (destCol: int) (dest: Canvas) =
+    let Blit (source: Canvas) (destPixel: Pixel) (dest: Canvas) =
         // Copy source onto dest at position destRow, destCol
         let sourceHeight = Array2D.length1 source
         let sourceWidth = Array2D.length2 source
@@ -21,14 +21,14 @@ module Canvas =
         let destWidth = Array2D.length2 dest
         
         // Calculate how much space is available in dest
-        let availableHeight = destHeight - destRow
-        let availableWidth = destWidth - destCol
+        let availableHeight = destHeight - destPixel.Row
+        let availableWidth = destWidth - destPixel.Col
         
         // Take the minimum of source size and available space
         let blittedHeight = min sourceHeight availableHeight
         let blittedWidth = min sourceWidth availableWidth
         
-        Array2D.blit source 0 0 dest destRow destCol blittedHeight blittedWidth
+        Array2D.blit source 0 0 dest destPixel.Row destPixel.Col blittedHeight blittedWidth
 
     let Render (cvs: Canvas) =
         Console.WriteLine " 01234567890123456789"
@@ -43,7 +43,7 @@ module Canvas =
     let SetSubCells (cs: SubCell list) (res: Resolution) (cvs: Canvas) =
         // Group by terminal coordinates
         cs
-        |> List.groupBy (fun sc -> (sc.Row, sc.Col))
+        |> List.groupBy (fun sc -> (sc.Pixel.Row, sc.Pixel.Col))
         |> List.iter (fun ((row, col), cells) ->
             // Build bit mask from all cells at this position
             let mask = 
@@ -55,5 +55,5 @@ module Canvas =
             
             // Get the character and set it
             let c = Resolution.getCharacter res mask
-            SetCell row col c cvs
+            SetCell { Row = row; Col = col} c cvs
         )

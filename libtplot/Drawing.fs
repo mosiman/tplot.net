@@ -7,31 +7,31 @@ module Drawing =
     // Returns a canvas of specified height and width with a box drawn along the borders.
     let Box (height: int) (width: int): Canvas =
         let boxCvs = Canvas.New height width
-        Canvas.SetCell 0 0 UnicodeMarkers.BoxCornerTL boxCvs
-        Canvas.SetCell 0 (width - 1) UnicodeMarkers.BoxCornerTR boxCvs
-        Canvas.SetCell (height - 1) 0 UnicodeMarkers.BoxCornerBL boxCvs
-        Canvas.SetCell (height - 1) (width - 1) UnicodeMarkers.BoxCornerBR boxCvs
+        Canvas.SetCell {Row = 0; Col = 0} UnicodeMarkers.BoxCornerTL boxCvs
+        Canvas.SetCell {Row = 0; Col = width - 1} UnicodeMarkers.BoxCornerTR boxCvs
+        Canvas.SetCell {Row = height - 1; Col = 0} UnicodeMarkers.BoxCornerBL boxCvs
+        Canvas.SetCell {Row = height - 1; Col = width - 1} UnicodeMarkers.BoxCornerBR boxCvs
 
         // Draw the top/bottom edges
         for col in 1 .. (width - 2) do
-            Canvas.SetCell 0 col UnicodeMarkers.BoxH boxCvs
-            Canvas.SetCell (height - 1) col UnicodeMarkers.BoxH boxCvs
+            Canvas.SetCell {Row = 0; Col = col} UnicodeMarkers.BoxH boxCvs
+            Canvas.SetCell {Row = height - 1; Col = col} UnicodeMarkers.BoxH boxCvs
 
         // Draw the left/right edges
         for row in 1 .. (height - 2) do
-            Canvas.SetCell row 0 UnicodeMarkers.BoxV boxCvs
-            Canvas.SetCell row (width - 1) UnicodeMarkers.BoxV boxCvs
+            Canvas.SetCell {Row = row; Col = 0} UnicodeMarkers.BoxV boxCvs
+            Canvas.SetCell {Row = row; Col = width - 1} UnicodeMarkers.BoxV boxCvs
         boxCvs
 
     // Returns a canvas of specified height and width, with a line drawn inside the canvas
     // with the coordinates as specified (with "Canvas" coordinate system: y increases downwards, starting 0,0).
     // Will probably complain if you try to draw outside the canvas.
-    let Line (height: int) (width: int) (x0: int) (y0: int) (x1: int) (y1: int) (c: char): Canvas =
+    let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char): Canvas =
         let lineCvs = Canvas.New height width
-        let points = Geometry.Bresenham x0 y0 x1 y1
+        let points = Geometry.Bresenham p0 p1
         points
-        |> List.iter (fun (x,y) ->
-            Canvas.SetCell y x c lineCvs
+        |> List.iter (fun p ->
+            Canvas.SetCell p c lineCvs
         )
         lineCvs
 
@@ -55,5 +55,5 @@ module Drawing =
         // plot each char, rounding the scaledBucketReps such that they map to an index of chars
         for xi in 0 .. buckets.Length - 1 do
             let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-            Canvas.SetCell 0 xi chars[charsIdx] cvs
+            Canvas.SetCell {Row = 0; Col = xi} chars[charsIdx] cvs
         cvs

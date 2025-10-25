@@ -7,7 +7,9 @@ module Chart =
     // Note: x,y are in cartesian, they will be translated to terminal domain.
     // Returns None if the input coordinates fall outside the plot region
 
-    let ScalePointToPlot (region: PlotRegion) (res: Resolution) (x: float) (y: float): SubCell option = 
+    let PointToPixel (region: DataRegion) (res: Resolution) (p: Point): SubCell option = 
+        let x = p.X
+        let y = p.Y
         if x > region.XAxis.Max || x < region.XAxis.Min || y > region.YAxis.Max || y < region.YAxis.Min then
             None
         else
@@ -38,4 +40,4 @@ module Chart =
             let cellSubX = subX % subWidth
             let cellSubY = flippedSubY % subHeight
 
-            Some { Col = cellCol; Row = cellRow; SubX = cellSubX; SubY = cellSubY }
+            Some {Pixel = {Row = cellRow; Col = cellCol} ; SubX = cellSubX; SubY = cellSubY }

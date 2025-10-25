@@ -12,11 +12,11 @@ let sparkLineCvs = Drawing.SparkLine slValues slWidth
 let cvs = Canvas.New 20 40
 let border = Drawing.Box 20 40
 
-Canvas.Blit border 0 0 cvs
-Canvas.Blit sparkLineCvs 1 1 cvs
+Canvas.Blit border {Row = 0; Col = 0} cvs
+Canvas.Blit sparkLineCvs {Row = 1; Col = 1} cvs
 
 
-let sinplotregion: PlotRegion = {
+let sinplotregion: DataRegion = {
     Width = 18
     Height = 10
     XAxis = { Min = 0.; Max = 10. }
@@ -28,7 +28,7 @@ let sinYs = [ for x in sinXs do Math.Sin x ]
 let sinPts = List.zip sinXs sinYs
 
 let sinplotbox = Drawing.Box (sinplotregion.Height + 2) (sinplotregion.Width + 2)
-Canvas.Blit sinplotbox 4 2 cvs
+Canvas.Blit sinplotbox {Row = 4; Col = 2} cvs
 
 let sinplotcvs = Canvas.New 10 18
 
@@ -39,11 +39,11 @@ let res = Braille  // or Quad, Sextant
 let subCells = 
     sinPts
     |> List.choose (fun (x, y) ->
-        Chart.ScalePointToPlot sinplotregion res x y
+        Chart.PointToPixel sinplotregion res {X = x; Y = y}
     )
 
 Canvas.SetSubCells subCells res sinplotcvs
 
-Canvas.Blit sinplotcvs 5 3 cvs
+Canvas.Blit sinplotcvs {Row = 5; Col = 3} cvs
 
 Canvas.Render cvs
