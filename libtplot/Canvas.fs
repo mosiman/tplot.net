@@ -10,10 +10,12 @@ module Canvas =
         Array2D.create height width ' '
 
     // Not the most functional -- rethink this later?
-    let SetCell (p: Pixel) (c: char) (cvs: Canvas) =
-        cvs[p.Row,p.Col] <- c
+    let SetCell (p: Pixel) (c: char) (cvs: Canvas): Canvas =
+        let cvs' =  Array2D.copy cvs
+        cvs'[p.Row,p.Col] <- c
+        cvs'
 
-    let Blit (source: Canvas) (destPixel: Pixel) (dest: Canvas) =
+    let Blit (source: Canvas) (destPixel: Pixel) (dest: Canvas): Canvas =
         // Copy source onto dest at position destRow, destCol
         let sourceHeight = Array2D.length1 source
         let sourceWidth = Array2D.length2 source
@@ -27,8 +29,11 @@ module Canvas =
         // Take the minimum of source size and available space
         let blittedHeight = min sourceHeight availableHeight
         let blittedWidth = min sourceWidth availableWidth
+
+        let dest' = Array2D.copy dest
         
-        Array2D.blit source 0 0 dest destPixel.Row destPixel.Col blittedHeight blittedWidth
+        Array2D.blit source 0 0 dest' destPixel.Row destPixel.Col blittedHeight blittedWidth
+        dest'
 
     let Render (cvs: Canvas) =
         Console.WriteLine " 01234567890123456789"
@@ -40,11 +45,12 @@ module Canvas =
         Console.WriteLine " 01234567890123456789"
         ()
 
-    let SetSubCells (cs: SubCell list) (res: Resolution) (cvs: Canvas) =
+    let SetSubCells (cs: SubCell list) (res: Resolution) (cvs: Canvas): Canvas =
         // Group by terminal coordinates
+        let cvs' = Array2D.copy cvs // I don't think we need to do this since SetCell is immutable now but ... shrug
         cs
         |> List.groupBy (fun sc -> (sc.Pixel.Row, sc.Pixel.Col))
-        |> List.iter (fun ((row, col), cells) ->
+        |> List.fold (fun canvas ((row, col), cells) ->
             // Build bit mask from all cells at this position
             let mask = 
                 cells
@@ -55,5 +61,5 @@ module Canvas =
             
             // Get the character and set it
             let c = Resolution.getCharacter res mask
-            SetCell { Row = row; Col = col} c cvs
-        )
+            SetCell { Row = row; Col = col} c canvas
+        ) cvs'

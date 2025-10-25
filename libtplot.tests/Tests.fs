@@ -109,20 +109,23 @@ type CanvasTests (output: ITestOutputHelper) =
 
     [<Fact>]
     let ``Canvas.SetCell sets character at correct position`` () =
-        let cvs = Canvas.New 10 10
-        Canvas.SetCell {Row = 5; Col = 3} 'X' cvs
+        let cvs = 
+            Canvas.New 10 10
+            |> Canvas.SetCell {Row = 5; Col = 3} 'X'
         Assert.Equal('X', cvs.[5, 3])
 
     [<Fact>]
     let ``Canvas.Blit copies source to destination`` () =
-        let src = Canvas.New 2 2
-        Canvas.SetCell {Row = 0; Col = 0} 'A' src
-        Canvas.SetCell {Row = 0; Col = 1} 'B' src
-        Canvas.SetCell {Row = 1; Col = 0} 'C' src
-        Canvas.SetCell {Row = 1; Col = 1} 'D' src
+        let src =
+            Canvas.New 2 2
+            |> Canvas.SetCell {Row = 0; Col = 0} 'A'
+            |> Canvas.SetCell {Row = 0; Col = 1} 'B'
+            |> Canvas.SetCell {Row = 1; Col = 0} 'C'
+            |> Canvas.SetCell {Row = 1; Col = 1} 'D'
         
-        let dest = Canvas.New 5 5
-        Canvas.Blit src {Row = 1; Col = 2} dest
+        let dest = 
+            Canvas.New 5 5
+            |> Canvas.Blit src {Row = 1; Col = 2}
         
         Assert.Equal('A', dest.[1, 2])
         Assert.Equal('B', dest.[1, 3])
@@ -131,42 +134,47 @@ type CanvasTests (output: ITestOutputHelper) =
 
     [<Fact>]
     let ``Canvas.Blit handles partial overlap at boundaries`` () =
-        let src = Canvas.New 3 3
-        Canvas.SetCell {Row = 0; Col = 0} 'X' src
+        let src = 
+            Canvas.New 3 3
+            |> Canvas.SetCell {Row = 0; Col = 0} 'X'
         
-        let dest = Canvas.New 5 5
-        Canvas.Blit src {Row = 4; Col = 4} dest // only 1x1 should fit
+        let dest = 
+            Canvas.New 5 5
+            |> Canvas.Blit src {Row = 4; Col = 4} // only 1x1 should fit
         
         Assert.Equal('X', dest.[4, 4])
 
     [<Fact>]
     let ``Canvas.SetSubCells with single Quad subcell`` () =
-        let cvs = Canvas.New 5 5
         let subCells = [
             { Pixel = {Col = 2; Row = 2}; SubX = 0; SubY = 0 } // top-left of quad
         ]
-        Canvas.SetSubCells subCells Quad cvs
+        let cvs = 
+            Canvas.New 5 5
+            |> Canvas.SetSubCells subCells Quad
         Assert.NotEqual(' ', cvs.[2, 2])
 
     [<Fact>]
     let ``Canvas.SetSubCells with multiple overlapping Quad subcells`` () =
-        let cvs = Canvas.New 5 5
         let subCells = [
             { Pixel = {Col = 2; Row = 2}; SubX = 0; SubY = 0 } // top-left
             { Pixel = {Col = 2; Row = 2}; SubX = 1; SubY = 1 } // bottom-right
         ]
-        Canvas.SetSubCells subCells Quad cvs
+        let cvs =
+            Canvas.New 5 5
+            |> Canvas.SetSubCells subCells Quad
         // Should create a diagonal pattern (▚)
         Assert.Equal('▚', cvs.[2, 2])
 
     [<Fact>]
     let ``Canvas.SetSubCells with Braille creates valid character`` () =
-        let cvs = Canvas.New 5 5
         let subCells = [
             { Pixel = {Col = 1; Row = 1}; SubX = 0; SubY = 0 }
             { Pixel = {Col = 1; Row = 1}; SubX = 1; SubY = 0 }
         ]
-        Canvas.SetSubCells subCells Braille cvs
+        let cvs = 
+            Canvas.New 5 5
+            |> Canvas.SetSubCells subCells Braille
         // Should be a braille character (not space)
         Assert.NotEqual(' ', cvs.[1, 1])
 
