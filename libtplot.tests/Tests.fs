@@ -1,0 +1,372 @@
+﻿module Tests
+
+open System
+open Xunit
+open libtplot
+
+// ============================================================================
+// Resolution Tests
+// ============================================================================
+
+[<Fact>]
+let ``Resolution.resolutionDimensions returns correct dimensions for Standard`` () =
+    let (w, h) = Resolution.resolutionDimensions Standard
+    Assert.Equal(1, w)
+    Assert.Equal(1, h)
+
+[<Fact>]
+let ``Resolution.resolutionDimensions returns correct dimensions for Quad`` () =
+    let (w, h) = Resolution.resolutionDimensions Quad
+    Assert.Equal(2, w)
+    Assert.Equal(2, h)
+
+[<Fact>]
+let ``Resolution.resolutionDimensions returns correct dimensions for Sextant`` () =
+    let (w, h) = Resolution.resolutionDimensions Sextant
+    Assert.Equal(2, w)
+    Assert.Equal(3, h)
+
+[<Fact>]
+let ``Resolution.resolutionDimensions returns correct dimensions for Braille`` () =
+    let (w, h) = Resolution.resolutionDimensions Braille
+    Assert.Equal(2, w)
+    Assert.Equal(4, h)
+
+[<Fact>]
+let ``Resolution.getBitIndex returns 0 for Standard regardless of position`` () =
+    Assert.Equal(0, Resolution.getBitIndex Standard 0 0)
+    Assert.Equal(0, Resolution.getBitIndex Standard 1 1)
+
+[<Fact>]
+let ``Resolution.getBitIndex returns correct positions for Quad`` () =
+    // 2x2 grid: top-left, top-right, bottom-left, bottom-right
+    Assert.Equal(0, Resolution.getBitIndex Quad 0 0) // top-left
+    Assert.Equal(1, Resolution.getBitIndex Quad 1 0) // top-right
+    Assert.Equal(2, Resolution.getBitIndex Quad 0 1) // bottom-left
+    Assert.Equal(3, Resolution.getBitIndex Quad 1 1) // bottom-right
+
+[<Fact>]
+let ``Resolution.getBitIndex returns correct positions for Sextant`` () =
+    // 2x3 grid, reading order
+    Assert.Equal(0, Resolution.getBitIndex Sextant 0 0)
+    Assert.Equal(1, Resolution.getBitIndex Sextant 1 0)
+    Assert.Equal(2, Resolution.getBitIndex Sextant 0 1)
+    Assert.Equal(3, Resolution.getBitIndex Sextant 1 1)
+    Assert.Equal(4, Resolution.getBitIndex Sextant 0 2)
+    Assert.Equal(5, Resolution.getBitIndex Sextant 1 2)
+
+[<Fact>]
+let ``Resolution.getBitIndex returns correct positions for Braille`` () =
+    // Braille column-major order
+    Assert.Equal(0, Resolution.getBitIndex Braille 0 0)
+    Assert.Equal(1, Resolution.getBitIndex Braille 0 1)
+    Assert.Equal(2, Resolution.getBitIndex Braille 0 2)
+    Assert.Equal(6, Resolution.getBitIndex Braille 0 3)
+    Assert.Equal(3, Resolution.getBitIndex Braille 1 0)
+    Assert.Equal(4, Resolution.getBitIndex Braille 1 1)
+    Assert.Equal(5, Resolution.getBitIndex Braille 1 2)
+    Assert.Equal(7, Resolution.getBitIndex Braille 1 3)
+
+[<Fact>]
+let ``Resolution.getCharacter returns full block for Standard`` () =
+    let c = Resolution.getCharacter Standard 0
+    Assert.Equal('█', c)
+
+[<Fact>]
+let ``Resolution.getCharacter returns correct quad blocks`` () =
+    Assert.Equal(' ', Resolution.getCharacter Quad 0)  // empty
+    Assert.Equal('█', Resolution.getCharacter Quad 15) // full
+
+[<Fact>]
+let ``Resolution.getCharacter returns space for out-of-range Sextant`` () =
+    let c = Resolution.getCharacter Sextant 999
+    Assert.Equal(' ', c)
+
+[<Fact>]
+let ``Resolution.getCharacter returns valid Braille character`` () =
+    let c = Resolution.getCharacter Braille 0
+    Assert.Equal(char 0x2800, c) // empty braille
+
+// ============================================================================
+// Canvas Tests
+// ============================================================================
+
+[<Fact>]
+let ``Canvas.New creates canvas with correct dimensions`` () =
+    let cvs = Canvas.New 10 20
+    Assert.Equal(10, Array2D.length1 cvs)
+    Assert.Equal(20, Array2D.length2 cvs)
+
+[<Fact>]
+let ``Canvas.New initializes canvas with spaces`` () =
+    let cvs = Canvas.New 5 5
+    for row in 0..4 do
+        for col in 0..4 do
+            Assert.Equal(' ', cvs.[row, col])
+
+[<Fact>]
+let ``Canvas.SetCell sets character at correct position`` () =
+    let cvs = Canvas.New 10 10
+    Canvas.SetCell 5 3 'X' cvs
+    Assert.Equal('X', cvs.[5, 3])
+
+[<Fact>]
+let ``Canvas.Blit copies source to destination`` () =
+    let src = Canvas.New 2 2
+    Canvas.SetCell 0 0 'A' src
+    Canvas.SetCell 0 1 'B' src
+    Canvas.SetCell 1 0 'C' src
+    Canvas.SetCell 1 1 'D' src
+    
+    let dest = Canvas.New 5 5
+    Canvas.Blit src 1 2 dest
+    
+    Assert.Equal('A', dest.[1, 2])
+    Assert.Equal('B', dest.[1, 3])
+    Assert.Equal('C', dest.[2, 2])
+    Assert.Equal('D', dest.[2, 3])
+
+[<Fact>]
+let ``Canvas.Blit handles partial overlap at boundaries`` () =
+    let src = Canvas.New 3 3
+    Canvas.SetCell 0 0 'X' src
+    
+    let dest = Canvas.New 5 5
+    Canvas.Blit src 4 4 dest // only 1x1 should fit
+    
+    Assert.Equal('X', dest.[4, 4])
+
+[<Fact>]
+let ``Canvas.SetSubCells with single Quad subcell`` () =
+    let cvs = Canvas.New 5 5
+    let subCells = [
+        { Col = 2; Row = 2; SubX = 0; SubY = 0 } // top-left of quad
+    ]
+    Canvas.SetSubCells subCells Quad cvs
+    Assert.NotEqual(' ', cvs.[2, 2])
+
+[<Fact>]
+let ``Canvas.SetSubCells with multiple overlapping Quad subcells`` () =
+    let cvs = Canvas.New 5 5
+    let subCells = [
+        { Col = 2; Row = 2; SubX = 0; SubY = 0 } // top-left
+        { Col = 2; Row = 2; SubX = 1; SubY = 1 } // bottom-right
+    ]
+    Canvas.SetSubCells subCells Quad cvs
+    // Should create a diagonal pattern (▚)
+    Assert.Equal('▚', cvs.[2, 2])
+
+[<Fact>]
+let ``Canvas.SetSubCells with Braille creates valid character`` () =
+    let cvs = Canvas.New 5 5
+    let subCells = [
+        { Col = 1; Row = 1; SubX = 0; SubY = 0 }
+        { Col = 1; Row = 1; SubX = 1; SubY = 0 }
+    ]
+    Canvas.SetSubCells subCells Braille cvs
+    // Should be a braille character (not space)
+    Assert.NotEqual(' ', cvs.[1, 1])
+
+// ============================================================================
+// Chart.ScalePointToPlot Tests
+// ============================================================================
+
+[<Fact>]
+let ``ScalePointToPlot returns None for points outside x range`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = 0.; Max = 10. }
+    }
+    Assert.True(Chart.ScalePointToPlot region Quad -1. 5. |> Option.isNone)
+    Assert.True(Chart.ScalePointToPlot region Quad 11. 5. |> Option.isNone)
+
+[<Fact>]
+let ``ScalePointToPlot returns None for points outside y range`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = 0.; Max = 10. }
+    }
+    Assert.True(Chart.ScalePointToPlot region Quad 5. -1. |> Option.isNone)
+    Assert.True(Chart.ScalePointToPlot region Quad 5. 11. |> Option.isNone)
+
+[<Fact>]
+let ``ScalePointToPlot returns Some for points inside range`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = 0.; Max = 10. }
+    }
+    Assert.True(Chart.ScalePointToPlot region Quad 5. 5. |> Option.isSome)
+
+[<Fact>]
+let ``ScalePointToPlot maps min coordinates correctly`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = 0.; Max = 10. }
+    }
+    let result = Chart.ScalePointToPlot region Quad 0. 0.
+    match result with
+    | Some sc ->
+        Assert.Equal(0, sc.Col)
+        Assert.Equal(9, sc.Row) // Y is flipped, so min Y -> max Row
+        Assert.Equal(0, sc.SubX)
+        Assert.Equal(1, sc.SubY)
+    | None -> Assert.True(false, "Expected Some, got None")
+
+[<Fact>]
+let ``ScalePointToPlot maps max coordinates correctly`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = 0.; Max = 10. }
+    }
+    let result = Chart.ScalePointToPlot region Quad 10. 10.
+    match result with
+    | Some sc ->
+        Assert.Equal(9, sc.Col)
+        Assert.Equal(0, sc.Row) // Y is flipped, so max Y -> min Row
+        Assert.True(sc.SubX <= 1)
+        Assert.True(sc.SubY <= 1)
+    | None -> Assert.True(false, "Expected Some, got None")
+
+[<Fact>]
+let ``ScalePointToPlot produces valid SubCell coordinates`` () =
+    let region = {
+        Width = 10
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = -1.; Max = 1. }
+    }
+    let points = [
+        for x in 0. .. 0.5 .. 10. do
+            for y in -1. .. 0.2 .. 1. do
+                (x, y)
+    ]
+    
+    for (x, y) in points do
+        match Chart.ScalePointToPlot region Braille x y with
+        | Some sc ->
+            Assert.InRange(sc.Col, 0, region.Width - 1)
+            Assert.InRange(sc.Row, 0, region.Height - 1)
+            Assert.InRange(sc.SubX, 0, 1)
+            Assert.InRange(sc.SubY, 0, 3)
+        | None -> Assert.True(false, $"Point ({x}, {y}) should be in range")
+
+[<Fact>]
+let ``ScalePointToPlot with Sextant produces valid SubCell coordinates`` () =
+    let region = {
+        Width = 18
+        Height = 10
+        XAxis = { Min = 0.; Max = 10. }
+        YAxis = { Min = -1.; Max = 1. }
+    }
+    let points = [0. .. 0.1 .. 10.] |> List.map (fun x -> (x, Math.Sin x))
+    
+    for (x, y) in points do
+        match Chart.ScalePointToPlot region Sextant x y with
+        | Some sc ->
+            Assert.InRange(sc.Col, 0, region.Width - 1)
+            Assert.InRange(sc.Row, 0, region.Height - 1)
+            Assert.InRange(sc.SubX, 0, 1)
+            Assert.InRange(sc.SubY, 0, 2)
+        | None -> ()
+
+// ============================================================================
+// Geometry Tests
+// ============================================================================
+
+[<Fact>]
+let ``Bresenham draws horizontal line`` () =
+    let points = Geometry.Bresenham 0 0 5 0
+    Assert.Equal(6, List.length points)
+    Assert.Equal((0, 0), points.[0])
+    Assert.Equal((5, 0), points.[5])
+    // All y coordinates should be 0
+    points |> List.iter (fun (_, y) -> Assert.Equal(0, y))
+
+[<Fact>]
+let ``Bresenham draws vertical line`` () =
+    let points = Geometry.Bresenham 0 0 0 5
+    Assert.Equal(6, List.length points)
+    Assert.Equal((0, 0), points.[0])
+    Assert.Equal((0, 5), points.[5])
+    // All x coordinates should be 0
+    points |> List.iter (fun (x, _) -> Assert.Equal(0, x))
+
+[<Fact>]
+let ``Bresenham draws diagonal line`` () =
+    let points = Geometry.Bresenham 0 0 5 5
+    Assert.Equal(6, List.length points)
+    Assert.Equal((0, 0), points.[0])
+    Assert.Equal((5, 5), points.[5])
+
+[<Fact>]
+let ``Bresenham handles backwards lines`` () =
+    let points = Geometry.Bresenham 5 5 0 0
+    Assert.Equal(6, List.length points)
+    Assert.Equal((5, 5), points.[0])
+    Assert.Equal((0, 0), points.[5])
+
+// ============================================================================
+// Drawing Tests
+// ============================================================================
+
+[<Fact>]
+let ``Drawing.Box creates correct dimensions`` () =
+    let cvs = Drawing.Box 10 20
+    Assert.Equal(10, Array2D.length1 cvs)
+    Assert.Equal(20, Array2D.length2 cvs)
+
+[<Fact>]
+let ``Drawing.Box has corners`` () =
+    let cvs = Drawing.Box 5 5
+    Assert.Equal('┌', cvs.[0, 0])
+    Assert.Equal('┐', cvs.[0, 4])
+    Assert.Equal('└', cvs.[4, 0])
+    Assert.Equal('┘', cvs.[4, 4])
+
+[<Fact>]
+let ``Drawing.Box has edges`` () =
+    let cvs = Drawing.Box 5 5
+    // Top and bottom edges
+    Assert.Equal('─', cvs.[0, 2])
+    Assert.Equal('─', cvs.[4, 2])
+    // Left and right edges
+    Assert.Equal('│', cvs.[2, 0])
+    Assert.Equal('│', cvs.[2, 4])
+
+[<Fact>]
+let ``Drawing.Line creates correct dimensions`` () =
+    let cvs = Drawing.Line 10 20 0 0 5 5 'X'
+    Assert.Equal(10, Array2D.length1 cvs)
+    Assert.Equal(20, Array2D.length2 cvs)
+
+[<Fact>]
+let ``Drawing.Line draws character along path`` () =
+    let cvs = Drawing.Line 10 10 0 0 5 5 'X'
+    Assert.Equal('X', cvs.[0, 0])
+    Assert.Equal('X', cvs.[5, 5])
+
+[<Fact>]
+let ``Drawing.SparkLine creates correct dimensions`` () =
+    let values = [| 1.; 2.; 3.; 4.; 5. |]
+    let cvs = Drawing.SparkLine values 10
+    Assert.Equal(1, Array2D.length1 cvs)
+    Assert.Equal(10, Array2D.length2 cvs)
+
+[<Fact>]
+let ``Drawing.SparkLine contains block characters`` () =
+    let values = [| 1.; 2.; 3.; 4.; 5. |]
+    let cvs = Drawing.SparkLine values 5
+    // Should contain various block characters
+    let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
+    for col in 0..4 do
+        Assert.Contains(cvs.[0, col], chars)

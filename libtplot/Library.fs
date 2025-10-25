@@ -14,13 +14,17 @@ type PlotRegion = {
     YAxis: AxisConfig
 }
 
-type PlotBounds = {
-    MinX: float
-    MaxX: float
-    MinY: float
-    MaxY: float
-    Width: int   // terminal columns
-    Height: int  // terminal rows
+type Resolution = 
+    | Standard // (1 x 1) Full blocks: █
+    | Quad // (2 x 2) Quad blocks: e.g. ▚ 
+    | Sextant // (2 x 3) sextants: e.g. 🬗
+    | Braille // (2 x 4) braille unicode: e.g. ⣝
+
+type SubCell = {
+    Col: int // terminal column (x)
+    Row: int // terminal row (-y)
+    SubX: int // Sub-position depending on the resolution: standard, dual, quad, etc
+    SubY: int
 }
 
 type SparkLine = {
@@ -54,6 +58,79 @@ module UnicodeMarkers =
     let BoxHVB = '┬'
     let BoxHVT = '┴'
     let BoxHV = '┼'
+
+module BlockChars =
+    // Standard: just full block
+    let standard = [| "█" |]
+    
+    // Quad blocks (2x2): indexed by binary pattern
+    let quad = [|
+        " "; "▘"; "▝"; "▀";  // 0000: none, 0001: TL, 0010: TR, 0011: TL+TR (top)
+        "▖"; "▌"; "▞"; "▛";  // 0100: BL, 0101: TL+BL (left), 0110: TR+BL (diag), 0111: TL+TR+BL
+        "▗"; "▚"; "▐"; "▜";  // 1000: BR, 1001: TL+BR (diag), 1010: TR+BR (right), 1011: TL+TR+BR
+        "▄"; "▙"; "▟"; "█"   // 1100: BL+BR (bottom), 1101: TL+BL+BR, 1110: TR+BL+BR, 1111: all
+    |]
+    
+    // Sextant blocks (2x3): indexed by binary pattern
+    // Bit order (left-to-right, top-to-bottom):
+    // 0 1
+    // 2 3
+    // 4 5
+    let sextant = [|
+        " "; "🬀"; "🬁"; "🬂"; "🬃"; "🬄"; "🬅"; "🬆"; 
+        "🬇"; "🬈"; "🬉"; "🬊"; "🬋"; "🬌"; "🬍"; "🬎";
+        "🬏"; "🬐"; "🬑"; "🬒"; "🬓"; "🬔"; "🬕"; "🬖";
+        "🬗"; "🬘"; "🬙"; "🬚"; "🬛"; "🬜"; "🬝"; "🬞";
+        "🬟"; "🬠"; "🬡"; "🬢"; "🬣"; "🬤"; "🬥"; "🬦";
+        "🬧"; "🬨"; "🬩"; "🬪"; "🬫"; "🬬"; "🬭"; "🬮";
+        "🬯"; "🬰"; "🬱"; "🬲"; "🬳"; "🬴"; "🬵"; "🬶";
+        "🬷"; "🬸"; "🬹"; "🬺"; "🬻"; "🬼"; "🬽"; "🬾"; "🬿"
+    |]
+    
+    // Braille (2x4): Braille Unicode pattern
+    // Standard braille bit positions (ISO 11548-1):
+    // 0 3
+    // 1 4
+    // 2 5
+    // 6 7
+    let braille (bits: int) =
+        char (0x2800 + bits)
+
+module Resolution = 
+    let getBitIndex (res: Resolution) (subX: int) (subY: int) : int =
+        match res with
+        | Standard -> 0
+        | Quad -> 
+            // 2x2 grid: top-left, top-right, bottom-left, bottom-right
+            subY * 2 + subX
+        | Sextant -> 
+            // 2x3 grid, reading order
+            subY * 2 + subX
+        | Braille -> 
+            // Braille positions: column major order
+            // Left column (x=0): bits 0,1,2,6
+            // Right column (x=1): bits 3,4,5,7
+            if subX = 0 then
+                if subY < 3 then subY else 6
+            else
+                if subY < 3 then subY + 3 else 7
+
+    let resolutionDimensions (res: Resolution) : int * int =
+        match res with
+        | Standard -> (1, 1)
+        | Quad -> (2, 2)
+        | Sextant -> (2, 3)
+        | Braille -> (2, 4)
+
+    let getCharacter (res: Resolution) (mask: int) : char =
+        match res with
+        | Standard -> BlockChars.standard[0][0]
+        | Quad -> BlockChars.quad[mask][0]
+        | Sextant -> 
+            if mask < BlockChars.sextant.Length then 
+                BlockChars.sextant[mask][0]
+            else ' '
+        | Braille -> BlockChars.braille mask
 
 // Canvas represents a terminal (height and width are in terminal cells)
 type Canvas = char[,]
@@ -91,6 +168,24 @@ module Canvas =
             Console.Write "\n"
         Console.WriteLine " 01234567890123456789"
         ()
+
+    let SetSubCells (cs: SubCell list) (res: Resolution) (cvs: Canvas) =
+        // Group by terminal coordinates
+        cs
+        |> List.groupBy (fun sc -> (sc.Row, sc.Col))
+        |> List.iter (fun ((row, col), cells) ->
+            // Build bit mask from all cells at this position
+            let mask = 
+                cells
+                |> List.fold (fun acc cell ->
+                    let bitPos = Resolution.getBitIndex res cell.SubX cell.SubY
+                    acc ||| (1 <<< bitPos)
+                ) 0
+            
+            // Get the character and set it
+            let c = Resolution.getCharacter res mask
+            SetCell row col c cvs
+        )
         
 
 module Geometry =
@@ -137,14 +232,19 @@ module Geometry =
 
         let stepAlongX = distY < distX
 
-        let result = 
-            match stepAlongX, backwardsX, backwardsY with
-            | true, true, _ -> plotLineLow x1 y1 x0 y0
-            | true, false, _ -> plotLineLow x0 y0 x1 y1
-            | false, _, true -> plotLineHigh x1 y1 x0 y0
-            | false, _, false -> plotLineHigh x0 y0 x1 y1
-
-        result.ToArray() |> List.ofArray
+        match stepAlongX, backwardsX, backwardsY with
+        | true, true, _ ->
+            let pts = plotLineLow x1 y1 x0 y0
+            pts.ToArray() |> Array.rev |> List.ofArray
+        | true, false, _ ->
+            let pts = plotLineLow x0 y0 x1 y1
+            pts.ToArray() |> List.ofArray
+        | false, _, true ->
+            let pts = plotLineHigh x1 y1 x0 y0
+            pts.ToArray() |> Array.rev |> List.ofArray
+        | false, _, false ->
+            let pts = plotLineHigh x0 y0 x1 y1
+            pts.ToArray() |> List.ofArray
         
 
 module Drawing =
@@ -205,28 +305,36 @@ module Drawing =
 module Chart =
     // Note: x,y are in cartesian, they will be translated to terminal domain.
     // Returns None if the input coordinates fall outside the plot region
-    let ScalePointToPlot (region: PlotRegion) (x: float) (y: float): (int * int) option = 
+
+    let ScalePointToPlot (region: PlotRegion) (res: Resolution) (x: float) (y: float): SubCell option = 
         if x > region.XAxis.Max || x < region.XAxis.Min || y > region.YAxis.Max || y < region.YAxis.Min then
             None
         else
-            // Convert these into terminal coordinates
-            // Note that the Y value should be "flipped"
-
+            let (subWidth, subHeight) = Resolution.resolutionDimensions res
+            
+            // Shift to origin
             let shiftedX = x - region.XAxis.Min
             let shiftedY = y - region.YAxis.Min
 
-            // scaledX should be between [0, region.Width - 1]
-            // scaledY should be between [0, region.Height - 1]
-            let scaledX = float(region.Width - 1) * (shiftedX / (region.XAxis.Max - region.XAxis.Min))
-            let scaledY = float(region.Height - 1) * (shiftedY / (region.YAxis.Max - region.YAxis.Min))
+            // Total sub-pixels available
+            let totalSubX = subWidth * region.Width
+            let totalSubY = subHeight * region.Height
 
-            let scaledXPos = int(Math.Round scaledX)
-            let scaledYPos = (region.Height - 1) - int(Math.Round scaledY)
+            // Scale to sub-pixel coordinates [0, total-1]
+            let scaledSubX = float(totalSubX - 1) * (shiftedX / (region.XAxis.Max - region.XAxis.Min))
+            let scaledSubY = float(totalSubY - 1) * (shiftedY / (region.YAxis.Max - region.YAxis.Min))
 
-            Some (scaledXPos, scaledYPos)
-    
+            // Convert to integer sub-pixel coords and clamp to valid range
+            let subX = min (totalSubX - 1) (max 0 (int(Math.Round scaledSubX)))
+            let subY = min (totalSubY - 1) (max 0 (int(Math.Round scaledSubY)))
 
+            // Flip Y (terminal coords have Y increasing downward)
+            let flippedSubY = totalSubY - 1 - subY
 
+            // Extract terminal cell and sub-cell position
+            let cellCol = subX / subWidth
+            let cellRow = flippedSubY / subHeight
+            let cellSubX = subX % subWidth
+            let cellSubY = flippedSubY % subHeight
 
-
-
+            Some { Col = cellCol; Row = cellRow; SubX = cellSubX; SubY = cellSubY }

@@ -31,14 +31,18 @@ let sinplotbox = Drawing.Box (sinplotregion.Height + 2) (sinplotregion.Width + 2
 Canvas.Blit sinplotbox 4 2 cvs
 
 let sinplotcvs = Canvas.New 10 18
-for p in sinPts do
-    let x = p |> fst
-    let y = p |> snd
-    let cellLocation = Chart.ScalePointToPlot sinplotregion x y
-    if cellLocation.IsSome then
-        let x' = cellLocation.Value |> fst
-        let y' = cellLocation.Value |> snd
-        Canvas.SetCell y' x' '.' sinplotcvs
+
+// Choose resolution
+let res = Braille  // or Quad, Sextant
+
+// Convert points to SubCells
+let subCells = 
+    sinPts
+    |> List.choose (fun (x, y) ->
+        Chart.ScalePointToPlot sinplotregion res x y
+    )
+
+Canvas.SetSubCells subCells res sinplotcvs
 
 Canvas.Blit sinplotcvs 5 3 cvs
 
