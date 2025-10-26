@@ -5,24 +5,6 @@ open System;
 [<RequireQualifiedAccess>]
 module Drawing =
     // Returns a canvas of specified height and width with a box drawn along the borders.
-    // let BoxOld (height: int) (width: int): Canvas =
-    //     let boxCvs = Canvas.New height width
-    //     Canvas.SetCell {Row = 0; Col = 0} UnicodeMarkers.BoxCornerTL boxCvs
-    //     Canvas.SetCell {Row = 0; Col = width - 1} UnicodeMarkers.BoxCornerTR boxCvs
-    //     Canvas.SetCell {Row = height - 1; Col = 0} UnicodeMarkers.BoxCornerBL boxCvs
-    //     Canvas.SetCell {Row = height - 1; Col = width - 1} UnicodeMarkers.BoxCornerBR boxCvs
-
-    //     // Draw the top/bottom edges
-    //     for col in 1 .. (width - 2) do
-    //         Canvas.SetCell {Row = 0; Col = col} UnicodeMarkers.BoxH boxCvs
-    //         Canvas.SetCell {Row = height - 1; Col = col} UnicodeMarkers.BoxH boxCvs
-
-    //     // Draw the left/right edges
-    //     for row in 1 .. (height - 2) do
-    //         Canvas.SetCell {Row = row; Col = 0} UnicodeMarkers.BoxV boxCvs
-    //         Canvas.SetCell {Row = row; Col = width - 1} UnicodeMarkers.BoxV boxCvs
-    //     boxCvs
-
     let Box (height: int) (width: int): Canvas =
         let boxCvs = Canvas.New height width
         

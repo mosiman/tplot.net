@@ -9,7 +9,7 @@ type Point = { X: float; Y: float }
 //     a mathematical point is often indexed [x,y] (swapped)
 type Pixel = { Row: int; Col: int}
 
-type AxisConfig = {
+type ScaleConfig = {
     Min: float // used to scale the input data to the axis.
     Max: float
 }
@@ -17,8 +17,8 @@ type AxisConfig = {
 type DataRegion = {
     Width: int // terminal columns
     Height: int // terminal rows
-    XAxis: AxisConfig
-    YAxis: AxisConfig
+    XScale: ScaleConfig
+    YScale: ScaleConfig
 }
 
 type SubCell = {

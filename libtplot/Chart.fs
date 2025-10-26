@@ -10,22 +10,22 @@ module Chart =
     let PointToPixel (region: DataRegion) (res: Resolution) (p: Point): SubCell option = 
         let x = p.X
         let y = p.Y
-        if x > region.XAxis.Max || x < region.XAxis.Min || y > region.YAxis.Max || y < region.YAxis.Min then
+        if x > region.XScale.Max || x < region.XScale.Min || y > region.YScale.Max || y < region.YScale.Min then
             None
         else
             let (subWidth, subHeight) = Resolution.resolutionDimensions res
             
             // Shift to origin
-            let shiftedX = x - region.XAxis.Min
-            let shiftedY = y - region.YAxis.Min
+            let shiftedX = x - region.XScale.Min
+            let shiftedY = y - region.YScale.Min
 
             // Total sub-pixels available
             let totalSubX = subWidth * region.Width
             let totalSubY = subHeight * region.Height
 
             // Scale to sub-pixel coordinates [0, total-1]
-            let scaledSubX = float(totalSubX - 1) * (shiftedX / (region.XAxis.Max - region.XAxis.Min))
-            let scaledSubY = float(totalSubY - 1) * (shiftedY / (region.YAxis.Max - region.YAxis.Min))
+            let scaledSubX = float(totalSubX - 1) * (shiftedX / (region.XScale.Max - region.XScale.Min))
+            let scaledSubY = float(totalSubY - 1) * (shiftedY / (region.YScale.Max - region.YScale.Min))
 
             // Convert to integer sub-pixel coords and clamp to valid range
             let subX = min (totalSubX - 1) (max 0 (int(Math.Round scaledSubX)))
@@ -41,3 +41,5 @@ module Chart =
             let cellSubY = flippedSubY % subHeight
 
             Some {Pixel = {Row = cellRow; Col = cellCol} ; SubX = cellSubX; SubY = cellSubY }
+
+

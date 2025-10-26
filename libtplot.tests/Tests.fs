@@ -187,8 +187,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = 0.; Max = 10. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = 0.; Max = 10. }
         }
         Assert.True(Chart.PointToPixel region Quad {X = -1.; Y = 5.} |> Option.isNone)
         Assert.True(Chart.PointToPixel region Quad {X = 11.; Y = 5.} |> Option.isNone)
@@ -198,8 +198,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = 0.; Max = 10. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = 0.; Max = 10. }
         }
         Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = -1.} |> Option.isNone)
         Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = 11.} |> Option.isNone)
@@ -209,8 +209,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = 0.; Max = 10. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = 0.; Max = 10. }
         }
         Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = 5.} |> Option.isSome)
 
@@ -219,8 +219,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = 0.; Max = 10. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = 0.; Max = 10. }
         }
         let result = Chart.PointToPixel region Quad {X = 0.; Y = 0.}
         match result with
@@ -236,8 +236,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = 0.; Max = 10. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = 0.; Max = 10. }
         }
         let result = Chart.PointToPixel region Quad {X = 10.; Y = 10.}
         match result with
@@ -253,8 +253,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 10
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = -1.; Max = 1. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = -1.; Max = 1. }
         }
         let points = [
             for x in 0. .. 0.5 .. 10. do
@@ -276,8 +276,8 @@ type PointToPixel(output: ITestOutputHelper) =
         let region = {
             Width = 18
             Height = 10
-            XAxis = { Min = 0.; Max = 10. }
-            YAxis = { Min = -1.; Max = 1. }
+            XScale = { Min = 0.; Max = 10. }
+            YScale = { Min = -1.; Max = 1. }
         }
         let points = [0. .. 0.1 .. 10.] |> List.map (fun x -> (x, Math.Sin x))
         
