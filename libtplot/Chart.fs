@@ -41,5 +41,3 @@ module Chart =
             let cellSubY = flippedSubY % subHeight
 
             Some {Pixel = {Row = cellRow; Col = cellCol} ; SubX = cellSubX; SubY = cellSubY }
-
-

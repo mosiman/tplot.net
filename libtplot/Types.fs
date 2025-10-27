@@ -14,11 +14,35 @@ type ScaleConfig = {
     Max: float
 }
 
+// type TickConfig = {
+//     Show: bool
+//     Count: int // default: 2
+//     ShowLabels: bool
+//     LabelFormat: (float -> string) option
+// }
+
+type AxisConfig = {
+    Show: bool
+    // Ticks: TickConfig
+    // down the line, maybe axis title or break or something
+}
+
+// Purely for points -> pixels
 type DataRegion = {
     Width: int // terminal columns
     Height: int // terminal rows
     XScale: ScaleConfig
     YScale: ScaleConfig
+}
+
+// Plot includes space for ticks, axes and stuff
+type Plot = {
+    Width: int
+    Height: int
+    DataRegion: DataRegion // Because DataRegion needs its own width/height, we need a good constructor for plots.
+    // Title: string option // TODO
+    XAxis: AxisConfig
+    YAxis: AxisConfig
 }
 
 type SubCell = {
