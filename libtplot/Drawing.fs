@@ -137,7 +137,6 @@ module Drawing =
         let cvs = 
             axisDrawOps
             |> List.fold (fun canvas (pixel, char) ->
-                printfn "Setting cell %A with char %A" pixel char
                 Canvas.SetCell pixel char canvas
             ) (Canvas.New height width)
 
@@ -155,9 +154,6 @@ module Drawing =
             |> Canvas.SetSubCells subCells Braille
 
         //  Blit scattercvs onto the main canvas
-
-        printfn "cvs length1/length2: %A / %A" (Array2D.length1 cvs) (Array2D.length2 cvs)
-        printfn "scattercvs length1/length2: %A / %A" (Array2D.length1 scattercvs) (Array2D.length2 scattercvs)
 
         cvs
         |> Canvas.Blit scattercvs {Row = 0; Col = YAxisWidth + 1}
