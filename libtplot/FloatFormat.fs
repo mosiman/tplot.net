@@ -21,18 +21,40 @@ module FloatFormat =
         //     - E.g. how do you differentiate [ 130002.3; 130006.2 ] when you only have a character allowance of 4 or 5? Maybe ["13K+2"; "13K+6"] but it makes it confusing to mix with scientific notation.
         // - Too much effort, we'll just live with the shit that the general formatter gives us
         // - Should we maximize the character allowance? e.g. [0.9; -0.9] better or worse than [0.999; -0.999] if character allowance allows?
-        // TODO: format each with the minimum amount of precision such that the ticks are unique.
 
-        // The next easiest step if we don't have a character allowance is to do "g1", "g2", ... "gN" until all values are distinct. Maybe make N the top end of the decimal width/precision for a 128 bit decimal?
+        let maxPrecision = 16
+        let rec findMinPrecision prec maxPrecision =
+            let formattedTicks =
+                ticks
+                |> List.map(fun t -> t.ToString $"G{prec}" )
 
-        ticks
-        |> List.map(fun t -> t.ToString("G"))
+            if prec >= maxPrecision then
+                formattedTicks
+            else if ticks.Length = (formattedTicks |> List.distinct |> List.length) then
+                printfn $"Found min ticks to differentiate at precision {prec}"
+                formattedTicks
+            else
+                findMinPrecision (prec + 1) maxPrecision
+
+        findMinPrecision 1 maxPrecision
 
     let FromScale (sc: ScaleConfig) =
-        let min = sc.Min.ToString("G")
-        let max = sc.Max.ToString("G")
-        let maxChars = 
-            [min; max]
-            |> List.maxBy(fun s -> s.Length)
-            |> String.length
-        {| Min = min; Max = max; MaxChars = maxChars |}
+        let maxPrecision = 16
+        let rec findMinPrecision prec maxPrecision =
+            // TODO stop using "G" -- both min and max should use the same format (both either f or E)
+            let min = sc.Min.ToString $"G{prec}"
+            let max = sc.Max.ToString $"G{prec}"
+            let maxChars = 
+                [min; max]
+                |> List.maxBy(fun s -> s.Length)
+                |> String.length
+
+            if prec >= maxPrecision then
+                {| Min = min; Max = max; MaxChars = maxChars |}
+            else if min <> max then
+                printfn $"Found min ticks to differentiate at precision {prec}"
+                {| Min = min; Max = max; MaxChars = maxChars |}
+            else
+                findMinPrecision (prec + 1) maxPrecision
+
+        findMinPrecision 1 maxPrecision
