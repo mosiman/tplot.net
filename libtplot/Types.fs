@@ -9,6 +9,20 @@ type Point = { X: float; Y: float }
 //     a mathematical point is often indexed [x,y] (swapped)
 type Pixel = { Row: int; Col: int}
 
+type Region = {
+    Row: int
+    Col: int
+    Height: int
+    Width: int
+}
+
+type PlotRegion = {
+    Total: Region
+    YAxis: Region
+    XAxis: Region
+    Data: Region
+}
+
 type ScaleConfig = {
     Min: float // used to scale the input data to the axis.
     Max: float

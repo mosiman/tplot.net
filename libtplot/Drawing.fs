@@ -67,50 +67,86 @@ module Drawing =
             Canvas.SetCell {Row = 0; Col = xi} chars[charsIdx] canvas
         ) cvs
 
-    let DrawAxis (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (axisConfig: AxisConfig): (Pixel * char) list =
-        // To display the axis, we need:
-        // 1. the allocated space (height, width)
-        // 2. the scale config (need to know the min and max)
-        // 3. the axis config (do we show ticks? labels? etc)
-
+    // Maybe move this to its own module? module Layout
+    let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
         let yscStr = FloatFormat.FromScale ysc
         let xscStr = FloatFormat.FromScale xsc
 
-        let YAxisWidth = yscStr.MaxChars + 1 // space for tick label + the axis itself
-        let XAxisHeight = 1 + 1 // space for tick label + the axis itself // Assume the x-ticks are all single-line
+        let yAxisWidth = yscStr.MaxChars + 1 // space for tick label + axis itself
+        let xAxisHeight = 2 // Assume that x-axis labels are single-line, + axis itself
 
-        // TODO: should have a decent text-drawing function. For now, this will do.
-        // place text at the given row and col, left justified.
-        let drawTextLeft (row: int) (col: int) (txt: string): (Pixel * char) list =
-            let chars = txt |> Seq.toArray
-            [ for charIdx in 0 .. (chars.Length - 1) do
-                {Row = row; Col = col + charIdx}, chars[charIdx] ]
-        // place text at the given row and col, right justified.
-        let drawTextRight (row: int) (col: int) (txt: string): (Pixel * char) list =
-            let chars = txt |> Seq.toArray |> Array.rev
-            [ for charIdx in 0 .. (chars.Length - 1) do
-                {Row = row; Col = col - charIdx}, chars[charIdx] ]
+        // yAxisRegion, dataRegion assuming no title on top
 
-        // The right-most column of the YAxis canvas should be the axis itself being drawn.
-        // The leftwards space is for ticks, labels, etc.
+        let yAxisRegion = {
+            Row = 0
+            Col = 0
+            Width = yAxisWidth - 1
+            Height = height - xAxisHeight - 1
+        }
+
+        // We're gonna let the X-axis handle rendering the bottom corner of the axis (where the y-axis and x-axis intersect)
+        // Also note that the x-axis region does not extend to the left of the y-axis (below the y-axis): nothing handles that area
+        let xAxisRegion = {
+            Row = height - xAxisHeight
+            Col = yAxisWidth - 1
+            Width = width - yAxisWidth
+            Height = xAxisHeight
+        }
+
+        let dataRegion = {
+            Row = 0
+            Col = yAxisWidth + 1
+            Height = height - xAxisHeight
+            Width = width - yAxisWidth
+        }
+
+        { 
+            Total = { Row = 0; Col = 0; Height = height; Width = width }
+            YAxis = yAxisRegion
+            XAxis = xAxisRegion
+            Data = dataRegion
+        }
+
+    // TODO: should have a decent text-drawing function. For now, this will do.
+    // place text at the given row and col, left justified.
+    let drawTextLeft (row: int) (col: int) (txt: string): (Pixel * char) list =
+        let chars = txt |> Seq.toArray
+        [ for charIdx in 0 .. (chars.Length - 1) do
+            {Row = row; Col = col + charIdx}, chars[charIdx] ]
+    // place text at the given row and col, right justified.
+    let drawTextRight (row: int) (col: int) (txt: string): (Pixel * char) list =
+        let chars = txt |> Seq.toArray |> Array.rev
+        [ for charIdx in 0 .. (chars.Length - 1) do
+            {Row = row; Col = col - charIdx}, chars[charIdx] ]
+
+    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig): (Pixel * char) list =
+        let yscStr = FloatFormat.FromScale ysc
         let operations: (Pixel * char) list = [
-            // Render Y Axis (except for corner)
-            for row in 0 .. (height - XAxisHeight - 1) do // the final one should be a BoxBL element to play nice with the X axis
-                yield {Row = row; Col = YAxisWidth - 1}, UnicodeMarkers.BoxV
+            // Render the Y-axis
+            for row in region.Row .. region.Height do
+                yield {Row = row; Col = region.Col + region.Width}, UnicodeMarkers.BoxV
 
+            // Render the Y-ticks
+            yield! drawTextRight region.Row (region.Col + region.Width - 1) yscStr.Max
+            yield! drawTextRight (region.Row + region.Height) (region.Col + region.Width - 1) yscStr.Min
+        ]
+
+        operations
+
+    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig): (Pixel * char) list =
+        // note that the x-axis drawing includes the corner where the x and y axis intersect
+        let xscStr = FloatFormat.FromScale xsc
+        let operations: (Pixel * char) list = [
             // Render corner
-            yield {Row = height - XAxisHeight; Col = YAxisWidth - 1}, UnicodeMarkers.BoxCornerBL
+            yield {Row = region.Row; Col = region.Col}, UnicodeMarkers.BoxCornerBL
 
             // Render X Axis (except for corner)
-            for col in YAxisWidth .. (width - 1) do // 0th index is the corner
-                yield {Row = height - XAxisHeight; Col = col}, UnicodeMarkers.BoxH
+            for col in (region.Col + 1) .. (region.Col + region.Width) do // 0th index is the corner
+                yield {Row = region.Row; Col = col}, UnicodeMarkers.BoxH
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
-            yield! drawTextRight 0 (YAxisWidth - 2) yscStr.Max
-            yield! drawTextRight (height - XAxisHeight - 1) (YAxisWidth - 2) yscStr.Min
-
-            yield! drawTextLeft (height - XAxisHeight + 1) YAxisWidth xscStr.Min
-            yield! drawTextRight (height - XAxisHeight + 1) (width - 1) xscStr.Max
+            yield! drawTextLeft (region.Row + 1) (region.Col + 1) xscStr.Min
+            yield! drawTextRight (region.Row + 1) (region.Col + region.Width - 1) xscStr.Max
         ]
 
         operations
@@ -124,9 +160,7 @@ module Drawing =
         let xsc: ScaleConfig = { Min = List.min xs; Max = List.max xs }
         let ysc: ScaleConfig = { Min = List.min ys; Max = List.max ys }
 
-        // TODO this is repeated in DrawAxis, how should we factor this out?
-        let YAxisWidth = FloatFormat.FromScale(ysc).MaxChars + 1
-        let XAxisHeight = 2
+        let plotRegions = CalculatePlotLayout height width xsc ysc
 
         // TODO if the axis size doesn't give some minimum amount of space for the data region,
         // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
@@ -135,7 +169,10 @@ module Drawing =
         // TODO somehow allow user to pass config for axis, ticks, etc?
         let ac: AxisConfig = { Show = true }
 
-        let axisDrawOps = DrawAxis height width xsc ysc ac
+        let axisDrawOps = [
+            yield! DrawYAxis plotRegions.YAxis ysc ac
+            yield! DrawXAxis plotRegions.XAxis xsc ac
+        ]
         // Kinda weird: mixing draw-ops with blitting, but blitting will be phased out ... eventually.
         let cvs = 
             axisDrawOps
@@ -143,7 +180,7 @@ module Drawing =
                 Canvas.SetCell pixel char canvas
             ) (Canvas.New height width)
 
-        let dr: DataRegion = { Height = height - XAxisHeight; Width = width - YAxisWidth; XScale = xsc; YScale = ysc }
+        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
 
         // Convert points to SubCells
         let subCells = 
@@ -159,4 +196,4 @@ module Drawing =
         //  Blit scattercvs onto the main canvas
 
         cvs
-        |> Canvas.Blit scattercvs {Row = 0; Col = YAxisWidth + 1}
+        |> Canvas.Blit scattercvs {Row = plotRegions.Data.Row; Col = plotRegions.Data.Col}
