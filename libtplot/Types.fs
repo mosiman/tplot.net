@@ -14,13 +14,6 @@ type ScaleConfig = {
     Max: float
 }
 
-// type TickConfig = {
-//     Show: bool
-//     Count: int // default: 2
-//     ShowLabels: bool
-//     LabelFormat: (float -> string) option
-// }
-
 type AxisConfig = {
     Show: bool
     // Ticks: TickConfig

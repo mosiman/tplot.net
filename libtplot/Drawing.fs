@@ -73,10 +73,11 @@ module Drawing =
         // 2. the scale config (need to know the min and max)
         // 3. the axis config (do we show ticks? labels? etc)
 
-        // Let's hard-code the axis space for now
-        // TODO use label formatter and dynamically allocate space for the label
-        let YAxisWidth = 10 + 1 // space for tick label + the axis itself
-        let XAxisHeight = 1 + 1 // space for tick label + the axis itself
+        let yscStr = FloatFormat.FromScale ysc
+        let xscStr = FloatFormat.FromScale xsc
+
+        let YAxisWidth = yscStr.MaxChars + 1 // space for tick label + the axis itself
+        let XAxisHeight = 1 + 1 // space for tick label + the axis itself // Assume the x-ticks are all single-line
 
         // TODO: should have a decent text-drawing function. For now, this will do.
         // place text at the given row and col, left justified.
@@ -105,14 +106,11 @@ module Drawing =
                 yield {Row = height - XAxisHeight; Col = col}, UnicodeMarkers.BoxH
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
-            // (string someFloat) is often a very long string ... truncating to 4, but that's not the best way to do it. TODO stop hardcoding this.
-            // Render Y-tick max, min
-            yield! drawTextRight 0 (YAxisWidth - 2) (string ysc.Max).[..4]
-            yield! drawTextRight (height - XAxisHeight - 1) (YAxisWidth - 2) (string ysc.Min).[..4]
+            yield! drawTextRight 0 (YAxisWidth - 2) yscStr.Max
+            yield! drawTextRight (height - XAxisHeight - 1) (YAxisWidth - 2) yscStr.Min
 
-            // Render X-tick min, max
-            yield! drawTextLeft (height - XAxisHeight + 1) YAxisWidth (string xsc.Min).[..4]
-            yield! drawTextRight (height - XAxisHeight + 1) (width - 1) (string xsc.Max).[..4]
+            yield! drawTextLeft (height - XAxisHeight + 1) YAxisWidth xscStr.Min
+            yield! drawTextRight (height - XAxisHeight + 1) (width - 1) xscStr.Max
         ]
 
         operations
@@ -126,8 +124,13 @@ module Drawing =
         let xsc: ScaleConfig = { Min = List.min xs; Max = List.max xs }
         let ysc: ScaleConfig = { Min = List.min ys; Max = List.max ys }
 
-        let YAxisWidth = 11 // TODO stop double hard-coding this
-        let XAxisHeight = 2 // Both the axis renderer and the plot renderer need the axis area, to know where to put the dataregion.
+        // TODO this is repeated in DrawAxis, how should we factor this out?
+        let YAxisWidth = FloatFormat.FromScale(ysc).MaxChars + 1
+        let XAxisHeight = 2
+
+        // TODO if the axis size doesn't give some minimum amount of space for the data region,
+        // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
+        // then display a box with the error?
 
         // TODO somehow allow user to pass config for axis, ticks, etc?
         let ac: AxisConfig = { Show = true }
