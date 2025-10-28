@@ -75,9 +75,8 @@
           '';
 
           meta = with pkgs.lib; {
-            description = "F# source code formatter";
-            homepage = "https://github.com/JordanMarr/fflat";
-            license = licenses.mit; # Update if different
+            description = "F# native script compiler ";
+            homepage = "https://github.com/ieviev/fflat";
             platforms = platforms.unix;
           };
         };
