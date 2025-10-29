@@ -4,46 +4,40 @@ open System;
 
 [<RequireQualifiedAccess>]
 module Drawing =
-    // Returns a canvas of specified height and width with a box drawn along the borders.
-    let Box (height: int) (width: int): Canvas =
-        let boxCvs = Canvas.New height width
-        
+    // Returns a drawing with points contained within height/width
+    let Box (height: int) (width: int): DrawOp list =
         // Create all the cell operations and apply them in one fold
         let operations = [
             // Corners
-            {Row = 0; Col = 0}, UnicodeMarkers.BoxCornerTL
-            {Row = 0; Col = width - 1}, UnicodeMarkers.BoxCornerTR
-            {Row = height - 1; Col = 0}, UnicodeMarkers.BoxCornerBL
-            {Row = height - 1; Col = width - 1}, UnicodeMarkers.BoxCornerBR
+            {Pixel = {Row = 0; Col = 0}; Char = UnicodeMarkers.BoxCornerTL}
+            {Pixel = {Row = 0; Col = width - 1}; Char = UnicodeMarkers.BoxCornerTR}
+            {Pixel = {Row = height - 1; Col = 0}; Char = UnicodeMarkers.BoxCornerBL}
+            {Pixel = {Row = height - 1; Col = width - 1}; Char = UnicodeMarkers.BoxCornerBR}
             
             // Top and bottom edges
             for col in 1 .. (width - 2) do
-                {Row = 0; Col = col}, UnicodeMarkers.BoxH
-                {Row = height - 1; Col = col}, UnicodeMarkers.BoxH
+                {Pixel = {Row = 0; Col = col}; Char = UnicodeMarkers.BoxH}
+                {Pixel = {Row = height - 1; Col = col}; Char = UnicodeMarkers.BoxH}
             
             // Left and right edges  
             for row in 1 .. (height - 2) do
-                {Row = row; Col = 0}, UnicodeMarkers.BoxV
-                {Row = row; Col = width - 1}, UnicodeMarkers.BoxV
+                {Pixel = {Row = row; Col = 0}; Char = UnicodeMarkers.BoxV}
+                {Pixel = {Row = row; Col = width - 1}; Char = UnicodeMarkers.BoxV}
         ]
         
         operations
-        |> List.fold (fun canvas (pos, char) -> 
-            Canvas.SetCell pos char canvas
-        ) boxCvs
 
-    // Returns a canvas of specified height and width, with a line drawn inside the canvas
+    // Returns a drawing of specified height and width, with a line drawn inside the given rectangle
     // with the coordinates as specified (with "Canvas" coordinate system: y increases downwards, starting 0,0).
     // Will probably complain if you try to draw outside the canvas.
-    let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char): Canvas =
-        let lineCvs = Canvas.New height width
+    let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char): DrawOp list =
         let points = Geometry.Bresenham p0 p1
         points
-        |> List.fold (fun canvas p ->
-            Canvas.SetCell p c canvas
-        ) lineCvs
+        |> List.map (fun p ->
+            {Pixel = p; Char = c}
+        )
 
-    let SparkLine (values: float[]) (width: int): Canvas =
+    let SparkLine (values: float[]) (width: int): DrawOp list =
         let cvs = Canvas.New 1 width
         let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
 
@@ -62,10 +56,10 @@ module Drawing =
 
         // plot each char, rounding the scaledBucketReps such that they map to an index of chars
         [0 .. buckets.Length - 1]
-        |> List.fold (fun canvas xi ->
+        |> List.map (fun xi ->
             let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-            Canvas.SetCell {Row = 0; Col = xi} chars[charsIdx] canvas
-        ) cvs
+            { Pixel = {Row = 0; Col = xi}; Char = chars[charsIdx]}
+        )
 
     // Maybe move this to its own module? module Layout
     let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
@@ -97,7 +91,7 @@ module Drawing =
             Row = 0
             Col = yAxisWidth + 1
             Height = height - xAxisHeight
-            Width = width - yAxisWidth
+            Width = width - yAxisWidth - 1
         }
 
         { 
@@ -109,17 +103,17 @@ module Drawing =
 
     // TODO: should have a decent text-drawing function. For now, this will do.
     // place text at the given row and col, left justified.
-    let drawTextLeft (row: int) (col: int) (txt: string): (Pixel * char) list =
+    let drawTextLeft (row: int) (col: int) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray
         [ for charIdx in 0 .. (chars.Length - 1) do
-            {Row = row; Col = col + charIdx}, chars[charIdx] ]
+            {Pixel = {Row = row; Col = col + charIdx}; Char = chars[charIdx]} ]
     // place text at the given row and col, right justified.
-    let drawTextRight (row: int) (col: int) (txt: string): (Pixel * char) list =
+    let drawTextRight (row: int) (col: int) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray |> Array.rev
         [ for charIdx in 0 .. (chars.Length - 1) do
-            {Row = row; Col = col - charIdx}, chars[charIdx] ]
+            {Pixel = {Row = row; Col = col - charIdx}; Char = chars[charIdx]} ]
 
-    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): (Pixel * char) list =
+    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): DrawOp list =
         let yscStr = 
             match labelFmt with
             | None -> FloatFormat.FromScale ysc
@@ -130,10 +124,10 @@ module Drawing =
                 {| Max = max; Min = min; MaxChars = maxChars |}
 
 
-        let operations: (Pixel * char) list = [
+        let operations: DrawOp list = [
             // Render the Y-axis
             for row in region.Row .. region.Height do
-                yield {Row = row; Col = region.Col + region.Width}, UnicodeMarkers.BoxV
+                yield {Pixel = {Row = row; Col = region.Col + region.Width}; Char = UnicodeMarkers.BoxV}
 
             // Render the Y-ticks
             yield! drawTextRight region.Row (region.Col + region.Width - 1) yscStr.Max
@@ -142,7 +136,7 @@ module Drawing =
 
         operations
 
-    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): (Pixel * char) list =
+    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): DrawOp list =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
         let xscStr = FloatFormat.FromScale xsc
         let xscStr = 
@@ -153,13 +147,13 @@ module Drawing =
                 let min = f xsc.Min
                 let maxChars = [max; min] |> List.map (fun s -> s.Length) |> List.max
                 {| Max = max; Min = min; MaxChars = maxChars |}
-        let operations: (Pixel * char) list = [
+        let operations: DrawOp list = [
             // Render corner
-            yield {Row = region.Row; Col = region.Col}, UnicodeMarkers.BoxCornerBL
+            yield {Pixel = {Row = region.Row; Col = region.Col}; Char = UnicodeMarkers.BoxCornerBL}
 
             // Render X Axis (except for corner)
             for col in (region.Col + 1) .. (region.Col + region.Width) do // 0th index is the corner
-                yield {Row = region.Row; Col = col}, UnicodeMarkers.BoxH
+                yield {Pixel = {Row = region.Row; Col = col}; Char = UnicodeMarkers.BoxH}
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
             yield! drawTextLeft (region.Row + 1) (region.Col + 1) xscStr.Min
@@ -169,7 +163,7 @@ module Drawing =
         operations
 
     // Pixel represents the where the candle starts from the top
-    let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): (Pixel * char) list =
+    let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): DrawOp list =
         // We will use the following characters to render a candle:
         // There exists eighth-resolution lower and upper blocks to represent the candle body at 1/8 resolution. E.g.
         //     - Upper one eighth: ▔
@@ -201,24 +195,24 @@ module Drawing =
         let drawOps = [
             let ftr = floatToRow height ysc
             for idx in ftr(lowWickRange[0]) .. ftr(lowWickRange[1]) do
-                yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxV
+                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV}
 
             for idx in ftr(highWickRange[0]) .. ftr(highWickRange[1]) do
-                yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxV
+                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV}
 
             // drawing body last prioritizes drawing body over wicks
             // Note that drawing full-width blocks right next to each other is pretty ugly, so trying to use heavy vertical
             // Might be worth spacing out candlestick though idk
             for idx in ftr(bodyRange[0]) .. ftr(bodyRange[1]) do
                 match candle.Close - candle.Open with
-                | x when x > 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxVHeavy // "Green" candle (bull)
-                | x when x < 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxVHeavyTripleDash // "Red" candle (bear)
-                | x when x = 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxHV
+                | x when x > 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavy} // "Green" candle (bull)
+                | x when x < 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavyTripleDash} // "Red" candle (bear)
+                | x when x = 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxHV}
                 | _ -> ()
         ]
         drawOps
 
-    let CandlestickPlot (height: int) (width: int) (candles: OHLC list): Canvas =
+    let CandlestickPlot (height: int) (width: int) (candles: OHLC list): DrawOp list =
         let xsc: ScaleConfig = { 
             Min = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.min |> float
             Max = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.max |> float
@@ -236,15 +230,11 @@ module Drawing =
 
         let plotRegions = CalculatePlotLayout height width xsc ysc
         let ac: AxisConfig = { Show = true }
+
         let axisDrawOps = [
             yield! DrawYAxis plotRegions.YAxis ysc ac None
             yield! DrawXAxis plotRegions.XAxis xsc ac (Some tickToString)
         ]
-        let cvs = 
-            axisDrawOps
-            |> List.fold (fun canvas (pixel, char) ->
-                Canvas.SetCell pixel char canvas
-            ) (Canvas.New height width)
 
         let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
 
@@ -276,22 +266,15 @@ module Drawing =
                 idx, { Timestamp = o.Timestamp; Open = o.Open; High = h.High; Low = l.Low; Close = c.Close}
             )
 
-        let drawOps = [
-            for idx, c in bucketedCandles do
-                yield! DrawCandle (plotRegions.Data.Height - 1) ysc {Row = 0; Col = idx} c
-        ]
+        let candleDrawOps = 
+            [ for idx, c in bucketedCandles do
+                yield! DrawCandle (plotRegions.Data.Height - 1) ysc {Row = 0; Col = idx} c ]
+            |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
 
-        let datacvs = 
-            drawOps
-            |> List.fold (fun canvas (pixel, char) ->
-                Canvas.SetCell pixel char canvas
-            ) (Canvas.New plotRegions.Data.Height plotRegions.Data.Width)
-
-        cvs
-        |> Canvas.Blit datacvs {Row = plotRegions.Data.Row; Col = plotRegions.Data.Col}
+        [ yield! axisDrawOps; yield! candleDrawOps ]
 
 
-    let ScatterPlot (height: int) (width: int) (xs: float list) (ys: float list): Canvas =
+    let ScatterPlot (height: int) (width: int) (xs: float list) (ys: float list): DrawOp list =
         // First, we need to figure out the amount of space we can allocate for the data region.
 
         let pts = List.zip xs ys
@@ -313,12 +296,6 @@ module Drawing =
             yield! DrawYAxis plotRegions.YAxis ysc ac None
             yield! DrawXAxis plotRegions.XAxis xsc ac None
         ]
-        // Kinda weird: mixing draw-ops with blitting, but blitting will be phased out ... eventually.
-        let cvs = 
-            axisDrawOps
-            |> List.fold (fun canvas (pixel, char) ->
-                Canvas.SetCell pixel char canvas
-            ) (Canvas.New height width)
 
         let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
 
@@ -329,11 +306,8 @@ module Drawing =
                 Chart.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
             )
 
-        let scattercvs =
-            Canvas.New dr.Height dr.Width
-            |> Canvas.SetSubCells subCells Braille
+        let scatterDrawOps = 
+            Canvas.DrawSubCells subCells Braille
+            |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
 
-        //  Blit scattercvs onto the main canvas
-
-        cvs
-        |> Canvas.Blit scattercvs {Row = plotRegions.Data.Row; Col = plotRegions.Data.Col}
+        [ yield! axisDrawOps; yield! scatterDrawOps ]

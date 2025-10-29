@@ -17,15 +17,23 @@ let border = Drawing.Box 20 80
 let sinXs = [-5. .. 0.1 .. 10.]
 let sinYs = [ for x in sinXs do Math.Sin x ]
 
-let sinplotcvs = Drawing.ScatterPlot 10 60 sinXs sinYs
+let sinplotDrawOps = Drawing.ScatterPlot 10 60 sinXs sinYs
 
-let cvs =
-    Canvas.New 20 80
-    |> Canvas.Blit border {Row = 0; Col = 0}
-    |> Canvas.Blit sparkLineCvs { Row = 1; Col = 1 }
-    |> Canvas.Blit sinplotcvs {Row = 5; Col = 3}
+let drawOps1 =
+    [
+        yield! border
+        yield! sparkLineCvs |> Canvas.TranslateDrawOps 1 1
+        yield! sinplotDrawOps |> Canvas.TranslateDrawOps 5 3
+    ]
 
-Canvas.Render cvs
+
+let cvs1 =
+    drawOps1
+    |> List.fold (fun canvas op ->
+        Canvas.SetCell op.Pixel op.Char canvas
+    ) (Canvas.New 20 80)
+
+Canvas.Render cvs1
 
 
 // Try rendering some candles
@@ -45,5 +53,10 @@ let ltcusdt =
 
 Console.WriteLine "Got candles"
 
-let candlecvs = Drawing.CandlestickPlot 20 80 ltcusdt
-Canvas.Render candlecvs
+Drawing.CandlestickPlot 20 80 ltcusdt
+|> List.fold (fun canvas op ->
+    Canvas.SetCell op.Pixel op.Char canvas
+) (Canvas.New 20 80)
+|> Canvas.Render
+
+

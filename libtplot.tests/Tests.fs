@@ -333,53 +333,51 @@ type GeometryTests(output: ITestOutputHelper) =
 
 type DrawingTests(output: ITestOutputHelper) =
     [<Fact>]
-    let ``Drawing.Box creates correct dimensions`` () =
-        let cvs = Drawing.Box 10 20
-        Assert.Equal(10, Array2D.length1 cvs)
-        Assert.Equal(20, Array2D.length2 cvs)
-
-    [<Fact>]
     let ``Drawing.Box has corners`` () =
-        let cvs = Drawing.Box 5 5
-        Assert.Equal('┌', cvs.[0, 0])
-        Assert.Equal('┐', cvs.[0, 4])
-        Assert.Equal('└', cvs.[4, 0])
-        Assert.Equal('┘', cvs.[4, 4])
+        let ops = Drawing.Box 5 5
+        let opsMap = 
+            ops
+            |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
+            |> Map.ofList
+        Assert.Equal('┌', opsMap.[0, 0])
+        Assert.Equal('┐', opsMap.[0, 4])
+        Assert.Equal('└', opsMap.[4, 0])
+        Assert.Equal('┘', opsMap.[4, 4])
 
     [<Fact>]
     let ``Drawing.Box has edges`` () =
-        let cvs = Drawing.Box 5 5
+        let ops = Drawing.Box 5 5
+        let opsMap =
+            ops
+            |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
+            |> Map.ofList
+            
         // Top and bottom edges
-        Assert.Equal('─', cvs.[0, 2])
-        Assert.Equal('─', cvs.[4, 2])
+        Assert.Equal('─', opsMap.[0, 2])
+        Assert.Equal('─', opsMap.[4, 2])
         // Left and right edges
-        Assert.Equal('│', cvs.[2, 0])
-        Assert.Equal('│', cvs.[2, 4])
-
-    [<Fact>]
-    let ``Drawing.Line creates correct dimensions`` () =
-        let cvs = Drawing.Line 10 20 {Row = 0; Col = 0} {Row = 5; Col = 5} 'X'
-        Assert.Equal(10, Array2D.length1 cvs)
-        Assert.Equal(20, Array2D.length2 cvs)
+        Assert.Equal('│', opsMap.[2, 0])
+        Assert.Equal('│', opsMap.[2, 4])
 
     [<Fact>]
     let ``Drawing.Line draws character along path`` () =
-        let cvs = Drawing.Line 10 10 {Row = 0; Col = 0} {Row = 5; Col = 5} 'X'
-        Assert.Equal('X', cvs.[0, 0])
-        Assert.Equal('X', cvs.[5, 5])
-
-    [<Fact>]
-    let ``Drawing.SparkLine creates correct dimensions`` () =
-        let values = [| 1.; 2.; 3.; 4.; 5. |]
-        let cvs = Drawing.SparkLine values 10
-        Assert.Equal(1, Array2D.length1 cvs)
-        Assert.Equal(10, Array2D.length2 cvs)
+        let ops = Drawing.Line 10 10 {Row = 0; Col = 0} {Row = 5; Col = 5} 'X'
+        let opsMap =
+            ops
+            |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
+            |> Map.ofList
+        Assert.Equal('X', opsMap.[0, 0])
+        Assert.Equal('X', opsMap.[5, 5])
 
     [<Fact>]
     let ``Drawing.SparkLine contains block characters`` () =
         let values = [| 1.; 2.; 3.; 4.; 5. |]
-        let cvs = Drawing.SparkLine values 5
+        let ops = Drawing.SparkLine values 5
+        let opsMap =
+            ops
+            |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
+            |> Map.ofList
         // Should contain various block characters
         let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
         for col in 0..4 do
-            Assert.Contains(cvs.[0, col], chars)
+            Assert.Contains(opsMap.[0, col], chars)
