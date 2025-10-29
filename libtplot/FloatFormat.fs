@@ -31,7 +31,6 @@ module FloatFormat =
             if prec >= maxPrecision then
                 formattedTicks
             else if ticks.Length = (formattedTicks |> List.distinct |> List.length) then
-                printfn $"Found min ticks to differentiate at precision {prec}"
                 formattedTicks
             else
                 findMinPrecision (prec + 1) maxPrecision
@@ -52,7 +51,6 @@ module FloatFormat =
             if prec >= maxPrecision then
                 {| Min = min; Max = max; MaxChars = maxChars |}
             else if min <> max then
-                printfn $"Found min ticks to differentiate at precision {prec}"
                 {| Min = min; Max = max; MaxChars = maxChars |}
             else
                 findMinPrecision (prec + 1) maxPrecision

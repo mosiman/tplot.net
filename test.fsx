@@ -1,6 +1,9 @@
 #r "libtplot/bin/Debug/net9.0/libtplot.dll"
+#r "nuget: FSharp.Data, 6.6.0"
+
 open System;
 open libtplot;
+open FSharp.Data;
 
 Console.WriteLine "----- SPARKLINE AND BLITTING DEMO -----"
 
@@ -23,3 +26,24 @@ let cvs =
     |> Canvas.Blit sinplotcvs {Row = 5; Col = 3}
 
 Canvas.Render cvs
+
+
+// Try rendering some candles
+let ltcusdt = 
+    CsvFile.Load(__SOURCE_DIRECTORY__ + "/data/ltcusdt_15m_20230101_20230430.csv").Rows
+    |> Seq.take 100
+    |> Seq.map(fun r ->
+        {
+            Timestamp = r.["timestamp"].AsDateTime()
+            Open = r.["open"].AsFloat()
+            High = r.["high"].AsFloat()
+            Low = r.["low"].AsFloat()
+            Close = r.["close"].AsFloat()
+        }
+    )
+    |> Seq.toList
+
+Console.WriteLine "Got candles"
+
+let candlecvs = Drawing.CandlestickPlot 20 80 ltcusdt
+Canvas.Render candlecvs

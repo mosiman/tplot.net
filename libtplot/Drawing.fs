@@ -119,8 +119,17 @@ module Drawing =
         [ for charIdx in 0 .. (chars.Length - 1) do
             {Row = row; Col = col - charIdx}, chars[charIdx] ]
 
-    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig): (Pixel * char) list =
-        let yscStr = FloatFormat.FromScale ysc
+    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): (Pixel * char) list =
+        let yscStr = 
+            match labelFmt with
+            | None -> FloatFormat.FromScale ysc
+            | Some f -> 
+                let max = f ysc.Max
+                let min = f ysc.Min
+                let maxChars = [max; min] |> List.map (fun s -> s.Length) |> List.max
+                {| Max = max; Min = min; MaxChars = maxChars |}
+
+
         let operations: (Pixel * char) list = [
             // Render the Y-axis
             for row in region.Row .. region.Height do
@@ -133,9 +142,17 @@ module Drawing =
 
         operations
 
-    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig): (Pixel * char) list =
+    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): (Pixel * char) list =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
         let xscStr = FloatFormat.FromScale xsc
+        let xscStr = 
+            match labelFmt with
+            | None -> FloatFormat.FromScale xsc
+            | Some f -> 
+                let max = f xsc.Max
+                let min = f xsc.Min
+                let maxChars = [max; min] |> List.map (fun s -> s.Length) |> List.max
+                {| Max = max; Min = min; MaxChars = maxChars |}
         let operations: (Pixel * char) list = [
             // Render corner
             yield {Row = region.Row; Col = region.Col}, UnicodeMarkers.BoxCornerBL
@@ -150,6 +167,129 @@ module Drawing =
         ]
 
         operations
+
+    // Pixel represents the where the candle starts from the top
+    let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): (Pixel * char) list =
+        // We will use the following characters to render a candle:
+        // There exists eighth-resolution lower and upper blocks to represent the candle body at 1/8 resolution. E.g.
+        //     - Upper one eighth: ▔
+        //     - Lower five-eighths: ▅
+        //     - Used in conjunction with the quarter / half blocks
+        // Unfortunately, I can't find any vertical bars at that resolution. The best I can find is at half resolution:
+        //     - Box drawings light down / up: ╷ , ╵ , in conjunction with the full │
+        // Braille is a possibility for 1/4 resolution, but the elements will be offset from the center, unless we combine two brailles side by side to centre the wick.
+        // Another possibility, is to use coloured eighth blocks to represent the wicks. To transition from an non-unit body element to a non-unit wick
+        //    element, we will need to do some clever stuff with the background.
+        // Another possibility, is to use horizontal one eighth blocks, e.g. horizontal one eighth block 4 🭸 but again it could be difficult to paint that
+        //    along with the candle body if they happen to share the same pixel.
+
+        // For now, just doing 1:1 resolution and we'll figure out the rest later
+        let floatToRow (height: int) (ysc: ScaleConfig) (f: float): int =
+            // For now -- resolution of 1:1
+            // clamp f to [0, height - 1] linearly mapping to [ysc.Min, ysc.Max]
+            let continuousIndex = float(height - 1) * ( (f - ysc.Min) / (ysc.Max - ysc.Min))
+            int(float(height) - Math.Round(continuousIndex))
+
+        let bodyTop = if candle.Open > candle.Close then candle.Open else candle.Close
+        let bodyBot = if candle.Open > candle.Close then candle.Close else candle.Open
+
+        // Range goes from top to bottom
+        let highWickRange = [ candle.High; bodyTop ]
+        let lowWickRange = [ bodyBot; candle.Low ]
+        let bodyRange = [bodyTop; bodyBot]
+
+        let drawOps = [
+            let ftr = floatToRow height ysc
+            for idx in ftr(lowWickRange[0]) .. ftr(lowWickRange[1]) do
+                yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxV
+
+            for idx in ftr(highWickRange[0]) .. ftr(highWickRange[1]) do
+                yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxV
+
+            // drawing body last prioritizes drawing body over wicks
+            // Note that drawing full-width blocks right next to each other is pretty ugly, so trying to use heavy vertical
+            // Might be worth spacing out candlestick though idk
+            for idx in ftr(bodyRange[0]) .. ftr(bodyRange[1]) do
+                match candle.Close - candle.Open with
+                | x when x > 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxVHeavy // "Green" candle (bull)
+                | x when x < 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxVHeavyTripleDash // "Red" candle (bear)
+                | x when x = 0 -> yield {Col = pixel.Col; Row = pixel.Row + idx}, UnicodeMarkers.BoxHV
+                | _ -> ()
+        ]
+        drawOps
+
+    let CandlestickPlot (height: int) (width: int) (candles: OHLC list): Canvas =
+        let xsc: ScaleConfig = { 
+            Min = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.min |> float
+            Max = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.max |> float
+        }
+        let ysc: ScaleConfig = { 
+            Min = candles |> List.map(fun c -> c.Low) |> List.min |> float
+            Max = candles |> List.map(fun c -> c.High) |> List.max |> float
+        }
+
+        let tickToString (tickFloat: float) =
+            // ticks is originally int64
+            let tickInt = int64 tickFloat
+            let dt = DateTime tickInt
+            dt.ToString()
+
+        let plotRegions = CalculatePlotLayout height width xsc ysc
+        let ac: AxisConfig = { Show = true }
+        let axisDrawOps = [
+            yield! DrawYAxis plotRegions.YAxis ysc ac None
+            yield! DrawXAxis plotRegions.XAxis xsc ac (Some tickToString)
+        ]
+        let cvs = 
+            axisDrawOps
+            |> List.fold (fun canvas (pixel, char) ->
+                Canvas.SetCell pixel char canvas
+            ) (Canvas.New height width)
+
+        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
+
+        // NOTE: CandlestickPlot COMBINES CANDLES so that it fits within the data region.
+        // TODO: make this configurable in the future (but not now, too much effort)
+        //       - Dense data: (more candles than width) option to switch to lineplot of avg or close or something like that
+        //       - Sparse data: (less candles than width) option to switch to braille candles that expand to the width.
+
+        let bucketedCandles =
+            candles
+            |> List.groupBy(fun c ->
+                // Scale the candles [0, width - 1] and return the width index index
+                let timeSpan = xsc.Max - xsc.Min
+                let width = plotRegions.Data.Width
+                let t = float c.Timestamp.Ticks
+                // If we have a "degenerate" range as the nerds would say, plot everything in the middle
+                let normalized = if timeSpan <= 0.0 then float width / 2.0 else (t - xsc.Min) / timeSpan
+                let scaledIndex = normalized * float width
+                // Clamp index to be within [0, width - 1]
+                int scaledIndex |> max 0 |> min (width - 1)
+            )
+            |> List.map ( fun (idx, cg) ->
+                // Take the first open, last close, max high, and min low. Timestamp is on the open.
+                let o = cg |> List.sortBy(fun c -> c.Timestamp) |> List.head
+                let h = cg |> List.maxBy(fun c -> c.High)
+                let l = cg |> List.minBy(fun c -> c.Low)
+                let c = cg |> List.sortBy(fun c -> c.Timestamp) |> List.last
+
+                idx, { Timestamp = o.Timestamp; Open = o.Open; High = h.High; Low = l.Low; Close = c.Close}
+            )
+
+        let drawOps = [
+            for idx, c in bucketedCandles do
+                yield! DrawCandle (plotRegions.Data.Height - 1) ysc {Row = 0; Col = idx} c
+        ]
+
+        let datacvs = 
+            drawOps
+            |> List.fold (fun canvas (pixel, char) ->
+                Canvas.SetCell pixel char canvas
+            ) (Canvas.New plotRegions.Data.Height plotRegions.Data.Width)
+
+        cvs
+        |> Canvas.Blit datacvs {Row = plotRegions.Data.Row; Col = plotRegions.Data.Col}
+
 
     let ScatterPlot (height: int) (width: int) (xs: float list) (ys: float list): Canvas =
         // First, we need to figure out the amount of space we can allocate for the data region.
@@ -170,8 +310,8 @@ module Drawing =
         let ac: AxisConfig = { Show = true }
 
         let axisDrawOps = [
-            yield! DrawYAxis plotRegions.YAxis ysc ac
-            yield! DrawXAxis plotRegions.XAxis xsc ac
+            yield! DrawYAxis plotRegions.YAxis ysc ac None
+            yield! DrawXAxis plotRegions.XAxis xsc ac None
         ]
         // Kinda weird: mixing draw-ops with blitting, but blitting will be phased out ... eventually.
         let cvs = 

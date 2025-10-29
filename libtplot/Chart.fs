@@ -6,7 +6,6 @@ open System;
 module Chart =
     // Note: x,y are in cartesian, they will be translated to terminal domain.
     // Returns None if the input coordinates fall outside the plot region
-
     let PointToPixel (region: DataRegion) (res: Resolution) (p: Point): SubCell option = 
         let x = p.X
         let y = p.Y

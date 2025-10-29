@@ -8,6 +8,15 @@ module UnicodeMarkers =
     let HBlockBot = '▄'
     let HBlockLeft = '▌'
     let HBlockRight = '▐'
+
+    let ShadedFBlockLight = '░'
+
+    let BoxVUpper = '╵'
+    let BoxVLower = '╷'
+
+    let BoxVHeavy = '┃'
+    let BoxVHeavyTripleDash = '┇'
+    let BoxVDouble = '║'
     
     let QBlockBL = '▖'
     let QBlockBR = '▗'

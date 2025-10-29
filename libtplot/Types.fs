@@ -9,6 +9,14 @@ type Point = { X: float; Y: float }
 //     a mathematical point is often indexed [x,y] (swapped)
 type Pixel = { Row: int; Col: int}
 
+type OHLC = {
+    Timestamp: System.DateTime
+    Open: float
+    High: float
+    Low: float
+    Close: float
+}
+
 type Region = {
     Row: int
     Col: int
