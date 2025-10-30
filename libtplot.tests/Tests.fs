@@ -1,4 +1,4 @@
-﻿module Tests
+module Tests
 
 open System
 open Xunit
@@ -370,14 +370,52 @@ type DrawingTests(output: ITestOutputHelper) =
         Assert.Equal('X', opsMap.[5, 5])
 
     [<Fact>]
-    let ``Drawing.SparkLine contains block characters`` () =
+    let ``Drawing.SparkLine creates correct characters`` () =
         let values = [| 1.; 2.; 3.; 4.; 5. |]
         let ops = Drawing.SparkLine values 5
         let opsMap =
             ops
-            |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
+            |> List.map(fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
             |> Map.ofList
-        // Should contain various block characters
         let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
-        for col in 0..4 do
-            Assert.Contains(opsMap.[0, col], chars)
+        for col in 0 .. 4 do
+            Assert.Contains(opsMap.[0,col], chars)
+
+// ============================================================================
+// Chart Tests
+// ============================================================================
+
+type PlotLayoutTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``CalculatePlotLayout correctly partitions space`` () =
+        let height = 20
+        let width = 80
+        let xsc = { Min = 0.0; Max = 100.0 }
+        let ysc = { Min = 0.0; Max = 99.0 } // Results in 2-char labels
+
+        let layout = Plot.CalculatePlotLayout height width xsc ysc
+        
+        let yAxisWidth = 6 // 5 for "1E+02" from G1 format + 1 for space
+        let xAxisHeight = 2
+
+        // Y-Axis assertions
+        Assert.Equal(0, layout.YAxis.Row)
+        Assert.Equal(0, layout.YAxis.Col)
+        Assert.Equal(yAxisWidth - 1, layout.YAxis.Width)
+        Assert.Equal(height - xAxisHeight - 1, layout.YAxis.Height)
+
+        // X-Axis assertions
+        Assert.Equal(height - xAxisHeight, layout.XAxis.Row)
+        Assert.Equal(yAxisWidth - 1, layout.XAxis.Col)
+        Assert.Equal(width - yAxisWidth, layout.XAxis.Width)
+        Assert.Equal(xAxisHeight, layout.XAxis.Height)
+
+        // Data region assertions
+        Assert.Equal(0, layout.Data.Row)
+        Assert.Equal(yAxisWidth, layout.Data.Col)
+        Assert.Equal(height - xAxisHeight, layout.Data.Height)
+        Assert.Equal(width - yAxisWidth, layout.Data.Width)
+
+        // Total region assertions
+        Assert.Equal(height, layout.Total.Height)
+        Assert.Equal(width, layout.Total.Width)
