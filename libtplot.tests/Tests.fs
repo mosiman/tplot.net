@@ -381,6 +381,141 @@ type DrawingTests(output: ITestOutputHelper) =
         for col in 0 .. 4 do
             Assert.Contains(opsMap.[0,col], chars)
 
+    [<Fact>]
+    let ``DrawCandle uses different characters for bull and bear candles`` () =
+        let height = 10
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let pixel = { Row = 0; Col = 0 }
+        let timestamp = System.DateTime.Now
+
+        // Bull candle: Open < Close
+        let bullCandle = { Timestamp = timestamp; Open = 2.0; High = 8.0; Low = 1.0; Close = 7.0 }
+        let bullOps = Drawing.DrawCandle height ysc pixel bullCandle
+        Assert.True(bullOps |> List.exists (fun op -> op.Char = UnicodeMarkers.BoxVHeavy), "Expected bull candle to contain BoxVHeavy character")
+        Assert.False(bullOps |> List.exists (fun op -> op.Char = UnicodeMarkers.BoxVHeavyTripleDash), "Expected bull candle not to contain BoxVHeavyTripleDash character")
+
+        // Bear candle: Open > Close
+        let bearCandle = { Timestamp = timestamp; Open = 7.0; High = 8.0; Low = 1.0; Close = 2.0 }
+        let bearOps = Drawing.DrawCandle height ysc pixel bearCandle
+        Assert.True(bearOps |> List.exists (fun op -> op.Char = UnicodeMarkers.BoxVHeavyTripleDash), "Expected bear candle to contain BoxVHeavyTripleDash character")
+        Assert.False(bearOps |> List.exists (fun op -> op.Char = UnicodeMarkers.BoxVHeavy), "Expected bear candle not to contain BoxVHeavy character")
+
+    [<Fact>]
+    let ``DrawCandlesticks correctly buckets multiple candles into a single column`` () =
+        let height = 20
+        let width = 5
+        let timestamp = System.DateTime.MinValue
+
+        // Create 10 OHLC records
+        let candles = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 10.0; High = 20.0; Low = 5.0; Close = 15.0 };
+            { Timestamp = timestamp.AddMinutes(1.0); Open = 15.0; High = 25.0; Low = 10.0; Close = 20.0 };
+            { Timestamp = timestamp.AddMinutes(2.0); Open = 20.0; High = 30.0; Low = 15.0; Close = 25.0 };
+            { Timestamp = timestamp.AddMinutes(3.0); Open = 25.0; High = 35.0; Low = 20.0; Close = 30.0 };
+            { Timestamp = timestamp.AddMinutes(4.0); Open = 30.0; High = 40.0; Low = 25.0; Close = 35.0 };
+            { Timestamp = timestamp.AddMinutes(5.0); Open = 35.0; High = 45.0; Low = 30.0; Close = 40.0 };
+            { Timestamp = timestamp.AddMinutes(6.0); Open = 40.0; High = 50.0; Low = 35.0; Close = 45.0 };
+            { Timestamp = timestamp.AddMinutes(7.0); Open = 45.0; High = 55.0; Low = 40.0; Close = 50.0 };
+            { Timestamp = timestamp.AddMinutes(8.0); Open = 50.0; High = 60.0; Low = 45.0; Close = 55.0 };
+            { Timestamp = timestamp.AddMinutes(9.0); Open = 55.0; High = 65.0; Low = 50.0; Close = 60.0 };
+        ]
+
+        let xsc = { Min = 0.0; Max = float (candles |> List.maxBy (fun c -> c.Timestamp)).Timestamp.Ticks } // Time from 0 to 10
+        let ysc = { Min = 0.0; Max = 100.0 } // Price from 0 to 100
+
+        let ops = Drawing.DrawCandlesticks height width xsc ysc candles
+
+        // Group the resulting DrawOp list by Pixel.Col
+        let columnarOps = ops |> List.groupBy (fun op -> op.Pixel.Col) |> List.sortBy (fun (col, _) -> col)
+
+        // Assert that the number of unique column groups is 5 (since width = 5)
+        Assert.Equal(5, columnarOps.Length)
+
+        // For each bucket, assert the combined candle has the correct Open, Close, High, Low
+        // - Open from the first original candle in the bucket
+        // - Close from the last original candle in the bucket
+        // - High is the max of all Highs in the bucket
+        // - Low is the min of all Lows in the bucket
+
+        // Expected aggregated candles (based on 2 candles per bucket for width = 5, 10 candles total)
+        // Bucket 0: candles[0], candles[1] -> Open=10, Close=20, High=25, Low=5
+        // Bucket 1: candles[2], candles[3] -> Open=20, Close=30, High=35, Low=15
+        // ... and so on
+
+        let expectedAggregatedCandles = [
+            { Timestamp = System.DateTime.MinValue; Open = 10.0; Close = 20.0; High = 25.0; Low = 5.0 };
+            { Timestamp = System.DateTime.MinValue; Open = 20.0; Close = 30.0; High = 35.0; Low = 15.0 };
+            { Timestamp = System.DateTime.MinValue; Open = 30.0; Close = 40.0; High = 45.0; Low = 25.0 };
+            { Timestamp = System.DateTime.MinValue; Open = 40.0; Close = 50.0; High = 55.0; Low = 35.0 };
+            { Timestamp = System.DateTime.MinValue; Open = 50.0; Close = 60.0; High = 65.0; Low = 45.0 };
+        ]
+
+        // Helper to extract OHLC from DrawOp list based on characters and vertical positions
+        let extractOhlcFromColumn (columnOps: DrawOp list) (ysc: ScaleConfig) (height: int) = 
+            let floatToRow (height: int) (ysc: ScaleConfig) (f: float): int =
+                let continuousIndex = float(height - 1) * ( (f - ysc.Min) / (ysc.Max - ysc.Min))
+                int(float(height) - Math.Round(continuousIndex))
+
+            let rowToFloat (height: int) (ysc: ScaleConfig) (r: int): float =
+                let normalizedRow = float(height - 1 - r) / float(height - 1)
+                normalizedRow * (ysc.Max - ysc.Min) + ysc.Min
+
+            let bodyChars = [UnicodeMarkers.BoxVHeavy; UnicodeMarkers.BoxVHeavyTripleDash; UnicodeMarkers.BoxHV]
+            let wickChars = [UnicodeMarkers.BoxV]
+
+            let allBodyOps = columnOps |> List.filter (fun op -> bodyChars |> List.contains op.Char)
+            let allWickOps = columnOps |> List.filter (fun op -> wickChars |> List.contains op.Char)
+
+            let allRelevantOps = allBodyOps @ allWickOps // Combine body and wick ops for min/max row
+            
+            if allRelevantOps.IsEmpty then
+                // If no ops, means no candle was drawn (shouldn't happen in this test)
+                { Timestamp = System.DateTime.MinValue; Open = 0.0; Close = 0.0; High = 0.0; Low = 0.0 } // Default or error case
+            else
+                let minRow = allRelevantOps |> List.map (fun op -> op.Pixel.Row) |> List.min
+                let maxRow = allRelevantOps |> List.map (fun op -> op.Pixel.Row) |> List.max
+
+                // High of the candle is the float value corresponding to the minRow (top of the drawn candle)
+                let actualHigh = rowToFloat height ysc minRow
+                // Low of the candle is the float value corresponding to the maxRow (bottom of the drawn candle)
+                let actualLow = rowToFloat height ysc maxRow
+
+                // For Open/Close, we need to find the body boundaries. `BoxHV` is for flat candles.
+                let bodyOpsByChar = allBodyOps |> List.groupBy (fun op -> op.Char)
+
+                let bullBodyRows = bodyOpsByChar |> List.tryPick (fun (char, ops) -> if char = UnicodeMarkers.BoxVHeavy then Some (ops |> List.map (fun op -> op.Pixel.Row) |> List.sortBy id) else None) |> Option.defaultValue []
+                let bearBodyRows = bodyOpsByChar |> List.tryPick (fun (char, ops) -> if char = UnicodeMarkers.BoxVHeavyTripleDash then Some (ops |> List.map (fun op -> op.Pixel.Row) |> List.sortBy id) else None) |> Option.defaultValue []
+                let flatBodyRows = bodyOpsByChar |> List.tryPick (fun (char, ops) -> if char = UnicodeMarkers.BoxHV then Some (ops |> List.map (fun op -> op.Pixel.Row) |> List.sortBy id) else None) |> Option.defaultValue []
+
+                let actualOpen, actualClose =
+                    if not bullBodyRows.IsEmpty then // Bull candle
+                        (rowToFloat height ysc (List.last bullBodyRows), rowToFloat height ysc (List.head bullBodyRows)) // Open low, Close high
+                    elif not bearBodyRows.IsEmpty then // Bear candle
+                        (rowToFloat height ysc (List.head bearBodyRows), rowToFloat height ysc (List.last bearBodyRows)) // Open high, Close low
+                    elif not flatBodyRows.IsEmpty then // Flat candle
+                        let flatRow = List.head flatBodyRows
+                        (rowToFloat height ysc flatRow, rowToFloat height ysc flatRow)
+                    else
+                        (0.0, 0.0) // Fallback if no body found
+
+                { Timestamp = System.DateTime.MinValue; Open = actualOpen; Close = actualClose; High = actualHigh; Low = actualLow }
+
+        columnarOps
+        |> List.iteri (fun i (col, ops) ->
+            let actualOhlc = extractOhlcFromColumn ops ysc height
+            let expectedOhlc = expectedAggregatedCandles[i]
+
+            // Due to rounding in floatToRow and rowToFloat, use a delta for assertions
+            // Since a pixel can contain a range of values (not bijective with true values), need an error boundary
+            // We can determine the max error based on the y range and height
+            let delta = (ysc.Max - ysc.Min) / (float height)
+
+            Assert.True(Math.Abs(actualOhlc.Open - expectedOhlc.Open) < delta, $"Bucket {i}: Open mismatch. Expected {expectedOhlc.Open}, Actual {actualOhlc.Open}, delta {delta}")
+            Assert.True(Math.Abs(actualOhlc.Close - expectedOhlc.Close) < delta, $"Bucket {i}: Close mismatch. Expected {expectedOhlc.Close}, Actual {actualOhlc.Close}, delta {delta}")
+            Assert.True(Math.Abs(actualOhlc.High - expectedOhlc.High) < delta, $"Bucket {i}: High mismatch. Expected {expectedOhlc.High}, Actual {actualOhlc.High}, delta {delta}")
+            Assert.True(Math.Abs(actualOhlc.Low - expectedOhlc.Low) < delta, $"Bucket {i}: Low mismatch. Expected {expectedOhlc.Low}, Actual {actualOhlc.Low}, delta {delta}")
+        )
+
 // ============================================================================
 // Chart Tests
 // ============================================================================
@@ -395,7 +530,7 @@ type PlotLayoutTests(output: ITestOutputHelper) =
 
         let layout = Plot.CalculatePlotLayout height width xsc ysc
         
-        let yAxisWidth = 6 // 5 for "1E+02" from G1 format + 1 for space
+        let yAxisWidth = 3 // 2 for "99" from F0 format + 1 for space
         let xAxisHeight = 2
 
         // Y-Axis assertions
@@ -419,3 +554,444 @@ type PlotLayoutTests(output: ITestOutputHelper) =
         // Total region assertions
         Assert.Equal(height, layout.Total.Height)
         Assert.Equal(width, layout.Total.Width)
+
+// ============================================================================
+// FloatFormat Tests
+// ============================================================================
+type FloatFormatTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``FromScale with a simple integer range`` () =
+        let scale = { Min = 10.0; Max = 99.0 }
+        let format = FloatFormat.FromScale scale
+        Assert.Equal("10", format.Min)
+        Assert.Equal("99", format.Max)
+
+    [<Fact>]
+    let ``FromScale selects sufficient precision for close numbers`` () =
+        let scale = { Min = 10.123; Max = 10.124 }
+        let format = FloatFormat.FromScale scale
+        Assert.Equal("10.123", format.Min)
+        Assert.Equal("10.124", format.Max)
+        Assert.NotEqual<string>(format.Min, format.Max)
+
+    [<Fact>]
+    let ``FromScale handles a zero range`` () =
+        let scale = { Min = 10.123; Max = 10.123 }
+        let format = FloatFormat.FromScale scale
+        Assert.Equal("10.123", format.Min)
+        Assert.Equal("10.123", format.Max)
+
+    [<Fact>]
+    let ``FromScale handles ranges that cross zero`` () =
+        let scale = { Min = -10.5; Max = 10.5 }
+        let format = FloatFormat.FromScale scale
+        Assert.Equal("-10.5", format.Min)
+        Assert.Equal("10.5", format.Max)
+
+// ============================================================================
+// Drawing Axis Tests
+// ============================================================================
+type DrawingAxisTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``DrawXAxis places labels at correct positions`` () =
+        let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
+        let xsc = { Min = 0.0; Max = 100.0 }
+        let ac = { Show = true } // Assuming AxisConfig has a 'Show' field
+        let ops = Drawing.DrawXAxis region xsc ac None
+
+        // Assert that '0' is at (region.Row + 1, region.Col + 1)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row + 1 && op.Pixel.Col = region.Col + 1), "Expected '0' at (region.Row + 1, region.Col + 1)")
+
+        // Assert that the last '0' from '100' is at (region.Row + 1, region.Col + region.Width)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row + 1 && op.Pixel.Col = region.Col + region.Width), "Expected last '0' from '100' at (region.Row + 1, region.Col + region.Width)")
+
+        // Assert that '1' from '100' is at (region.Row + 1, region.Col + region.Width - 2)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '1' && op.Pixel.Row = region.Row + 1 && op.Pixel.Col = region.Col + region.Width - 2), "Expected '1' from '100' at (region.Row + 1, region.Col + region.Width - 2)")
+
+    [<Fact>]
+    let ``DrawYAxis places labels at correct positions`` () =
+        let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
+        let ysc = { Min = 0.0; Max = 100.0 }
+        let ac = { Show = true }
+        let ops = Drawing.DrawYAxis region ysc ac None
+
+        // Assert that the last '0' from '0' is at (region.Row + region.Height, region.Col + region.Width - 1)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row + region.Height && op.Pixel.Col = region.Col + region.Width - 1), "Expected '0' at (region.Row + region.Height, region.Col + region.Width - 1)")
+
+        // Assert that the last '0' from '100' is at (region.Row, region.Col + region.Width - 1)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row && op.Pixel.Col = region.Col + region.Width - 1), "Expected last '0' from '100' at (region.Row, region.Col + region.Width - 1)")
+
+        // Assert that '1' from '100' is at (region.Row, region.Col + region.Width - 3)
+        Assert.True(ops |> List.exists (fun op -> op.Char = '1' && op.Pixel.Row = region.Row && op.Pixel.Col = region.Col + region.Width - 3), "Expected '1' from '100' at (region.Row, region.Col + region.Width - 3)")
+
+// ============================================================================
+// Plot Layout Boundary Condition Tests
+// ============================================================================
+
+type PlotLayoutBoundaryTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``CalculatePlotLayout with minimum viable dimensions`` () =
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 100.0 }
+        let ysc = { Min = 0.0; Max = 99.0 }
+        
+        let layout = Plot.CalculatePlotLayout height width xsc ysc
+        
+        // Data region should have positive dimensions
+        Assert.True(layout.Data.Width > 0, "Data region width should be positive")
+        Assert.True(layout.Data.Height > 0, "Data region height should be positive")
+        
+        // All regions should fit within total space
+        Assert.True(layout.Data.Row + layout.Data.Height <= layout.Total.Height, "Data region should fit within total height")
+        Assert.True(layout.Data.Col + layout.Data.Width <= layout.Total.Width, "Data region should fit within total width")
+        
+        // Y-axis should fit
+        Assert.True(layout.YAxis.Width <= layout.Total.Width, "Y-axis should fit within total width")
+        Assert.True(layout.YAxis.Height <= layout.Total.Height, "Y-axis should fit within total height")
+        
+        // X-axis should fit
+        Assert.True(layout.XAxis.Width <= layout.Total.Width, "X-axis should fit within total width")
+        Assert.True(layout.XAxis.Row + layout.XAxis.Height <= layout.Total.Height, "X-axis should fit within total height")
+
+    [<Fact>]
+    let ``CalculatePlotLayout with very small dimensions`` () =
+        let height = 3
+        let width = 3
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        
+        let layout = Plot.CalculatePlotLayout height width xsc ysc
+        
+        // Even with minimal dimensions, data region should exist
+        Assert.True(layout.Data.Width >= 0, "Data region width should not be negative")
+        Assert.True(layout.Data.Height >= 0, "Data region height should not be negative")
+        
+        // Total dimensions should be preserved
+        Assert.Equal(3, layout.Total.Height)
+        Assert.Equal(3, layout.Total.Width)
+
+// ============================================================================
+// DrawCandlesticks Bucketing Edge Cases
+// ============================================================================
+
+type DrawCandlesticksEdgeCaseTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Bucketing with exactly width candles`` () =
+        let height = 10
+        let width = 5
+        let timestamp = System.DateTime.MinValue
+        
+        // Create exactly 5 candles to match width of 5
+        let candles = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 10.0; High = 20.0; Low = 5.0; Close = 15.0 };
+            { Timestamp = timestamp.AddMinutes(1.0); Open = 15.0; High = 25.0; Low = 10.0; Close = 20.0 };
+            { Timestamp = timestamp.AddMinutes(2.0); Open = 20.0; High = 30.0; Low = 15.0; Close = 25.0 };
+            { Timestamp = timestamp.AddMinutes(3.0); Open = 25.0; High = 35.0; Low = 20.0; Close = 30.0 };
+            { Timestamp = timestamp.AddMinutes(4.0); Open = 30.0; High = 40.0; Low = 25.0; Close = 35.0 };
+        ]
+        
+        let xsc = { Min = 0.0; Max = float (candles |> List.maxBy (fun c -> float c.Timestamp.Ticks)).Timestamp.Ticks }
+        let ysc = { Min = 0.0; Max = 100.0 }
+        
+        let ops = Drawing.DrawCandlesticks height width xsc ysc candles
+        
+        // Group by column
+        let columnarOps = ops |> List.groupBy (fun op -> op.Pixel.Col)
+        
+        // Should have exactly 5 columns (no aggregation needed)
+        Assert.Equal(5, columnarOps.Length)
+
+    [<Fact>]
+    let ``Bucketing with width plus one candles`` () =
+        let height = 10
+        let width = 5
+        let timestamp = System.DateTime.MinValue
+        
+        // Create 6 candles for width of 5
+        let candles = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 10.0; High = 20.0; Low = 5.0; Close = 15.0 };
+            { Timestamp = timestamp.AddMinutes(1.0); Open = 15.0; High = 25.0; Low = 10.0; Close = 20.0 };
+            { Timestamp = timestamp.AddMinutes(2.0); Open = 20.0; High = 30.0; Low = 15.0; Close = 25.0 };
+            { Timestamp = timestamp.AddMinutes(3.0); Open = 25.0; High = 35.0; Low = 20.0; Close = 30.0 };
+            { Timestamp = timestamp.AddMinutes(4.0); Open = 30.0; High = 40.0; Low = 25.0; Close = 35.0 };
+            { Timestamp = timestamp.AddMinutes(5.0); Open = 35.0; High = 45.0; Low = 30.0; Close = 40.0 };
+        ]
+        
+        let xsc = { Min = 0.0; Max = float (candles |> List.maxBy (fun c -> float c.Timestamp.Ticks)).Timestamp.Ticks }
+        let ysc = { Min = 0.0; Max = 100.0 }
+        
+        let ops = Drawing.DrawCandlesticks height width xsc ysc candles
+        
+        // Group by column
+        let columnarOps = ops |> List.groupBy (fun op -> op.Pixel.Col)
+        
+        // Should have exactly 5 columns (with 1 bucket having 2 candles)
+        Assert.Equal(5, columnarOps.Length)
+
+    [<Fact>]
+    let ``Empty candle list handling`` () =
+        let height = 10
+        let width = 5
+        let candles = []
+        let xsc = { Min = 0.0; Max = 100.0 }
+        let ysc = { Min = 0.0; Max = 100.0 }
+        
+        let ops = Drawing.DrawCandlesticks height width xsc ysc candles
+        
+        // Should return empty DrawOp list
+        Assert.NotNull(ops)
+        Assert.Equal(0, ops.Length)
+
+    [<Fact>]
+    let ``Single candle in large width space`` () =
+        let height = 10
+        let width = 20
+        let timestamp = System.DateTime.MinValue
+        
+        // Create only 1 candle in a very wide space
+        let candles = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 10.0; High = 20.0; Low = 5.0; Close = 15.0 };
+        ]
+        
+        let xsc = { Min = 0.0; Max = float (candles |> List.maxBy (fun c -> float c.Timestamp.Ticks)).Timestamp.Ticks }
+        let ysc = { Min = 0.0; Max = 100.0 }
+        
+        let ops = Drawing.DrawCandlesticks height width xsc ysc candles
+        
+        // Should have some operations (single candle should be drawn)
+        Assert.True(ops.Length > 0, "Should have some draw operations for single candle")
+        
+        // Should only use the first column (or a small number of columns)
+        let uniqueCols = ops |> List.map (fun op -> op.Pixel.Col) |> List.distinct
+        Assert.True(uniqueCols.Length <= 2, "Single candle should not span many columns")
+
+// ============================================================================
+// DrawCandle Boundary Tests
+// ============================================================================
+
+type DrawCandleBoundaryTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Candle where Open equals Close flat candle`` () =
+        let height = 20
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let pixel = { Row = 0; Col = 0 }
+        let timestamp = System.DateTime.Now
+        
+        // Flat candle: Open = Close
+        let flatCandle = { Timestamp = timestamp; Open = 5.0; High = 8.0; Low = 2.0; Close = 5.0 }
+        let ops = Drawing.DrawCandle height ysc pixel flatCandle
+        
+        // Should still create operations
+        Assert.True(ops.Length > 0, "Flat candle should still generate draw operations")
+        
+        // Should contain appropriate wick characters
+        Assert.True(ops |> List.exists (fun op -> op.Char = UnicodeMarkers.BoxV), "Should contain BoxV wick character")
+
+    [<Fact>]
+    let ``Candle that spans entire height range`` () =
+        let height = 20
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let pixel = { Row = 0; Col = 0 }
+        let timestamp = System.DateTime.Now
+        
+        // Candle spans entire y scale range
+        let fullSpanCandle = { Timestamp = timestamp; Open = 5.0; High = 10.0; Low = 0.0; Close = 5.0 }
+        let ops = Drawing.DrawCandle height ysc pixel fullSpanCandle
+        
+        // Should create operations
+        Assert.True(ops.Length > 0, "Full span candle should generate draw operations")
+        
+        // Find the min and max rows used
+        if ops.Length > 0 then
+            let rows = ops |> List.map (fun op -> op.Pixel.Row)
+            let minRow = List.min rows
+            let maxRow = List.max rows
+            
+            // Should span from near top (row 0) to near bottom (row height-1)
+            Assert.True(minRow <= 1, "Should start near the top")
+            Assert.True(maxRow >= height - 2, "Should end near the bottom")
+
+// ============================================================================
+// Point-to-Pixel Mapping Boundary Tests
+// ============================================================================
+
+type PointToPixelBoundaryTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Points exactly at scale boundaries`` () =
+        let region = {
+            Width = 10
+            Height = 10
+            XScale = { Min = 0.0; Max = 10.0 }
+            YScale = { Min = 0.0; Max = 10.0 }
+        }
+        
+        // Points at exact corners of scale
+        let minPoint = Geometry.PointToPixel region Quad {X = 0.0; Y = 0.0}
+        let maxPoint = Geometry.PointToPixel region Quad {X = 10.0; Y = 10.0}
+        
+        // Should both map successfully
+        Assert.True(minPoint.IsSome, "Min corner should map successfully")
+        Assert.True(maxPoint.IsSome, "Max corner should map successfully")
+        
+        match minPoint with
+        | Some sc ->
+            Assert.Equal(0, sc.Pixel.Col)
+            Assert.Equal(9, sc.Pixel.Row) // Y is flipped
+        | None -> Assert.True(false, "Min corner should have mapped to Some")
+        
+        match maxPoint with
+        | Some sc ->
+            Assert.Equal(9, sc.Pixel.Col)
+            Assert.Equal(0, sc.Pixel.Row) // Y is flipped
+        | None -> Assert.True(false, "Max corner should have mapped to Some")
+
+    [<Fact>]
+    let ``Points very close to boundaries`` () =
+        let region = {
+            Width = 10
+            Height = 10
+            XScale = { Min = 0.0; Max = 10.0 }
+            YScale = { Min = 0.0; Max = 10.0 }
+        }
+        
+        let epsilon = 0.0001
+        
+        // Points just inside boundaries
+        let justInsideMin = Geometry.PointToPixel region Quad {X = 0.0 + epsilon; Y = 0.0 + epsilon}
+        let justInsideMax = Geometry.PointToPixel region Quad {X = 10.0 - epsilon; Y = 10.0 - epsilon}
+        
+        // Should still map successfully
+        Assert.True(justInsideMin.IsSome, "Point just inside min corner should map")
+        Assert.True(justInsideMax.IsSome, "Point just inside max corner should map")
+        
+        // Points just outside boundaries
+        let justOutsideMin = Geometry.PointToPixel region Quad {X = 0.0 - epsilon; Y = 0.0 - epsilon}
+        let justOutsideMax = Geometry.PointToPixel region Quad {X = 10.0 + epsilon; Y = 10.0 + epsilon}
+        
+        // Should return None
+        Assert.True(justOutsideMin.IsNone, "Point just outside min corner should not map")
+        Assert.True(justOutsideMax.IsNone, "Point just outside max corner should not map")
+
+// ============================================================================
+// FloatFormat Precision Edge Cases
+// ============================================================================
+
+type FloatFormatPrecisionTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Numbers with many trailing zeros`` () =
+        let scale = { Min = 1.000000; Max = 5.000000 }
+        let format = FloatFormat.FromScale scale
+        
+        // Should format properly without excessive trailing zeros
+        Assert.Equal("1", format.Min)
+        Assert.Equal("5", format.Max)
+        Assert.Equal(1, format.MaxChars) // Should not count all the trailing zeros
+
+    [<Fact>]
+    let ``Very small numbers with different magnitudes`` () =
+        let scale = { Min = 0.001; Max = 0.002 }
+        let format = FloatFormat.FromScale scale
+        
+        // Should provide sufficient precision
+        Assert.Equal("0.001", format.Min)
+        Assert.Equal("0.002", format.Max)
+        Assert.NotEqual<string>(format.Min, format.Max)
+
+    [<Fact>]
+    let ``Numbers at precision boundaries`` () =
+        let scale = { Min = 1.999999999; Max = 2.000000001 }
+        let format = FloatFormat.FromScale scale
+        
+        // Should distinguish between these very close numbers
+        Assert.NotEqual<string>(format.Min, format.Max)
+
+// ============================================================================
+// Canvas Blitting Boundary Tests
+// ============================================================================
+
+type CanvasBlittingBoundaryTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Blit operations at canvas edges`` () =
+        let src = 
+            Canvas.New 3 3
+            |> Canvas.SetCell {Row = 0; Col = 0} 'A'
+            |> Canvas.SetCell {Row = 0; Col = 1} 'B'
+            |> Canvas.SetCell {Row = 0; Col = 2} 'C'
+            |> Canvas.SetCell {Row = 1; Col = 0} 'D'
+            |> Canvas.SetCell {Row = 1; Col = 1} 'E'
+            |> Canvas.SetCell {Row = 1; Col = 2} 'F'
+            |> Canvas.SetCell {Row = 2; Col = 0} 'G'
+            |> Canvas.SetCell {Row = 2; Col = 1} 'H'
+            |> Canvas.SetCell {Row = 2; Col = 2} 'I'
+        
+        let dest = Canvas.New 5 5
+        
+        // Blit at position (0, 3) - only 2 columns of the source will fit
+        let result = Canvas.Blit src {Row = 0; Col = 3} dest
+        
+        // Check specific positions that should have been copied
+        Assert.Equal('B', result.[0, 4]) // Source position (0,1) -> Dest position (0,4)
+        Assert.Equal('E', result.[1, 4]) // Source position (1,1) -> Dest position (1,4)
+        Assert.Equal('H', result.[2, 4]) // Source position (2,1) -> Dest position (2,4)
+        
+        // Verify that most positions remain empty (space character)
+        let nonSpaceCount = 
+            [| for row in 0..4 do
+                [| for col in 0..4 do
+                    result.[row, col] |] |]
+            |> Array.collect (Array.filter (fun c -> c <> ' '))
+            |> Array.length
+        
+        Assert.True(nonSpaceCount <= 6, "Only overlapping pixels should be copied, got " + string nonSpaceCount + " non-space characters")
+
+// ============================================================================
+// Render Integration Edge Cases
+// ============================================================================
+
+type RenderIntegrationEdgeCaseTests(output: ITestOutputHelper) =
+    [<Fact>]
+    let ``Multiple series with overlapping ranges`` () =
+        let timestamp = System.DateTime.MinValue
+        
+        // Candlestick series 0-10
+        let candlesticks = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 1.0; High = 3.0; Low = 0.0; Close = 2.0 };
+            { Timestamp = timestamp.AddMinutes(1.0); Open = 2.0; High = 4.0; Low = 1.0; Close = 3.0 };
+        ]
+        
+        // Scatter series 50-100
+        let scatter = [ (50.0, 50.0); (60.0, 100.0); (70.0, 75.0) ]
+        
+        let plot = Plot.New 10 20
+                    |> Plot.withCandlesticks candlesticks
+                    |> Plot.withScatter scatter
+        
+        let ops = Plot.render plot
+        
+        // Should generate operations for both series
+        Assert.True(ops.Length > 0, "Should generate draw operations for multiple series")
+        
+        // Combined scale should include both ranges (0-100 for y, appropriate x range)
+        // This is indirectly verified by successful render without errors
+
+    [<Fact>]
+    let ``Plot with single candlestick series at minimum size`` () =
+        let timestamp = System.DateTime.MinValue
+        let candlesticks = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 1.0; High = 3.0; Low = 0.0; Close = 2.0 };
+        ]
+        
+        let plot = Plot.New 1 1
+                    |> Plot.withCandlesticks candlesticks
+        
+        let ops = Plot.render plot
+        
+        // Should not throw an exception even with very small dimensions
+        Assert.NotNull(ops)
+        
+        // This should not throw an exception
+        let ops = Plot.render plot
+        
+        // Should return a valid (though probably empty) DrawOp list
+        Assert.NotNull(ops)
