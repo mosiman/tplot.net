@@ -179,7 +179,7 @@ type CanvasTests (output: ITestOutputHelper) =
         Assert.NotEqual(' ', cvs.[1, 1])
 
 // ============================================================================
-// Chart.ScalePointToPlot Tests
+// Geometry.ScalePointToPlot Tests
 // ============================================================================
 type PointToPixel(output: ITestOutputHelper) =
     [<Fact>]
@@ -190,8 +190,8 @@ type PointToPixel(output: ITestOutputHelper) =
             XScale = { Min = 0.; Max = 10. }
             YScale = { Min = 0.; Max = 10. }
         }
-        Assert.True(Chart.PointToPixel region Quad {X = -1.; Y = 5.} |> Option.isNone)
-        Assert.True(Chart.PointToPixel region Quad {X = 11.; Y = 5.} |> Option.isNone)
+        Assert.True(Geometry.PointToPixel region Quad {X = -1.; Y = 5.} |> Option.isNone)
+        Assert.True(Geometry.PointToPixel region Quad {X = 11.; Y = 5.} |> Option.isNone)
 
     [<Fact>]
     let ``PointToPixel returns None for points outside y range`` () =
@@ -201,8 +201,8 @@ type PointToPixel(output: ITestOutputHelper) =
             XScale = { Min = 0.; Max = 10. }
             YScale = { Min = 0.; Max = 10. }
         }
-        Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = -1.} |> Option.isNone)
-        Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = 11.} |> Option.isNone)
+        Assert.True(Geometry.PointToPixel region Quad {X = 5.; Y = -1.} |> Option.isNone)
+        Assert.True(Geometry.PointToPixel region Quad {X = 5.; Y = 11.} |> Option.isNone)
 
     [<Fact>]
     let ``PointToPixel returns Some for points inside range`` () =
@@ -212,7 +212,7 @@ type PointToPixel(output: ITestOutputHelper) =
             XScale = { Min = 0.; Max = 10. }
             YScale = { Min = 0.; Max = 10. }
         }
-        Assert.True(Chart.PointToPixel region Quad {X = 5.; Y = 5.} |> Option.isSome)
+        Assert.True(Geometry.PointToPixel region Quad {X = 5.; Y = 5.} |> Option.isSome)
 
     [<Fact>]
     let ``PointToPixel maps min coordinates correctly`` () =
@@ -222,7 +222,7 @@ type PointToPixel(output: ITestOutputHelper) =
             XScale = { Min = 0.; Max = 10. }
             YScale = { Min = 0.; Max = 10. }
         }
-        let result = Chart.PointToPixel region Quad {X = 0.; Y = 0.}
+        let result = Geometry.PointToPixel region Quad {X = 0.; Y = 0.}
         match result with
         | Some sc ->
             Assert.Equal(0, sc.Pixel.Col)
@@ -239,7 +239,7 @@ type PointToPixel(output: ITestOutputHelper) =
             XScale = { Min = 0.; Max = 10. }
             YScale = { Min = 0.; Max = 10. }
         }
-        let result = Chart.PointToPixel region Quad {X = 10.; Y = 10.}
+        let result = Geometry.PointToPixel region Quad {X = 10.; Y = 10.}
         match result with
         | Some sc ->
             Assert.Equal(9, sc.Pixel.Col)
@@ -263,7 +263,7 @@ type PointToPixel(output: ITestOutputHelper) =
         ]
         
         for (x, y) in points do
-            match Chart.PointToPixel region Braille {X = x; Y = y} with
+            match Geometry.PointToPixel region Braille {X = x; Y = y} with
             | Some sc ->
                 Assert.InRange(sc.Pixel.Col, 0, region.Width - 1)
                 Assert.InRange(sc.Pixel.Row, 0, region.Height - 1)
@@ -282,7 +282,7 @@ type PointToPixel(output: ITestOutputHelper) =
         let points = [0. .. 0.1 .. 10.] |> List.map (fun x -> (x, Math.Sin x))
         
         for (x, y) in points do
-            match Chart.PointToPixel region Sextant {X = x; Y = y} with
+            match Geometry.PointToPixel region Sextant {X = x; Y = y} with
             | Some sc ->
                 Assert.InRange(sc.Pixel.Col, 0, region.Width - 1)
                 Assert.InRange(sc.Pixel.Row, 0, region.Height - 1)

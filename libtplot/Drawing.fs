@@ -61,46 +61,6 @@ module Drawing =
             { Pixel = {Row = 0; Col = xi}; Char = chars[charsIdx]}
         )
 
-    // Maybe move this to its own module? module Layout
-    let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
-        let yscStr = FloatFormat.FromScale ysc
-        let xscStr = FloatFormat.FromScale xsc
-
-        let yAxisWidth = yscStr.MaxChars + 1 // space for tick label + axis itself
-        let xAxisHeight = 2 // Assume that x-axis labels are single-line, + axis itself
-
-        // yAxisRegion, dataRegion assuming no title on top
-
-        let yAxisRegion = {
-            Row = 0
-            Col = 0
-            Width = yAxisWidth - 1
-            Height = height - xAxisHeight - 1
-        }
-
-        // We're gonna let the X-axis handle rendering the bottom corner of the axis (where the y-axis and x-axis intersect)
-        // Also note that the x-axis region does not extend to the left of the y-axis (below the y-axis): nothing handles that area
-        let xAxisRegion = {
-            Row = height - xAxisHeight
-            Col = yAxisWidth - 1
-            Width = width - yAxisWidth
-            Height = xAxisHeight
-        }
-
-        let dataRegion = {
-            Row = 0
-            Col = yAxisWidth + 1
-            Height = height - xAxisHeight
-            Width = width - yAxisWidth - 1
-        }
-
-        { 
-            Total = { Row = 0; Col = 0; Height = height; Width = width }
-            YAxis = yAxisRegion
-            XAxis = xAxisRegion
-            Data = dataRegion
-        }
-
     // TODO: should have a decent text-drawing function. For now, this will do.
     // place text at the given row and col, left justified.
     let drawTextLeft (row: int) (col: int) (txt: string): DrawOp list =
@@ -157,7 +117,7 @@ module Drawing =
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
             yield! drawTextLeft (region.Row + 1) (region.Col + 1) xscStr.Min
-            yield! drawTextRight (region.Row + 1) (region.Col + region.Width - 1) xscStr.Max
+            yield! drawTextRight (region.Row + 1) (region.Col + region.Width) xscStr.Max
         ]
 
         operations
@@ -212,32 +172,7 @@ module Drawing =
         ]
         drawOps
 
-    let CandlestickPlot (height: int) (width: int) (candles: OHLC list): DrawOp list =
-        let xsc: ScaleConfig = { 
-            Min = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.min |> float
-            Max = candles |> List.map(fun c -> c.Timestamp.Ticks) |> List.max |> float
-        }
-        let ysc: ScaleConfig = { 
-            Min = candles |> List.map(fun c -> c.Low) |> List.min |> float
-            Max = candles |> List.map(fun c -> c.High) |> List.max |> float
-        }
-
-        let tickToString (tickFloat: float) =
-            // ticks is originally int64
-            let tickInt = int64 tickFloat
-            let dt = DateTime tickInt
-            dt.ToString()
-
-        let plotRegions = CalculatePlotLayout height width xsc ysc
-        let ac: AxisConfig = { Show = true }
-
-        let axisDrawOps = [
-            yield! DrawYAxis plotRegions.YAxis ysc ac None
-            yield! DrawXAxis plotRegions.XAxis xsc ac (Some tickToString)
-        ]
-
-        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
-
+    let DrawCandlesticks (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (candles: OHLC list): DrawOp list =
         // NOTE: CandlestickPlot COMBINES CANDLES so that it fits within the data region.
         // TODO: make this configurable in the future (but not now, too much effort)
         //       - Dense data: (more candles than width) option to switch to lineplot of avg or close or something like that
@@ -248,7 +183,6 @@ module Drawing =
             |> List.groupBy(fun c ->
                 // Scale the candles [0, width - 1] and return the width index index
                 let timeSpan = xsc.Max - xsc.Min
-                let width = plotRegions.Data.Width
                 let t = float c.Timestamp.Ticks
                 // If we have a "degenerate" range as the nerds would say, plot everything in the middle
                 let normalized = if timeSpan <= 0.0 then float width / 2.0 else (t - xsc.Min) / timeSpan
@@ -266,48 +200,19 @@ module Drawing =
                 idx, { Timestamp = o.Timestamp; Open = o.Open; High = h.High; Low = l.Low; Close = c.Close}
             )
 
-        let candleDrawOps = 
-            [ for idx, c in bucketedCandles do
-                yield! DrawCandle (plotRegions.Data.Height - 1) ysc {Row = 0; Col = idx} c ]
-            |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
-
-        [ yield! axisDrawOps; yield! candleDrawOps ]
+        [ for idx, c in bucketedCandles do
+            yield! DrawCandle (height - 1) ysc {Row = 0; Col = idx} c ]
 
 
-    let ScatterPlot (height: int) (width: int) (xs: float list) (ys: float list): DrawOp list =
-        // First, we need to figure out the amount of space we can allocate for the data region.
-
-        let pts = List.zip xs ys
-
-        // If biggggg lists, then maybe we'd want to calculate min/max in one pass
-        let xsc: ScaleConfig = { Min = List.min xs; Max = List.max xs }
-        let ysc: ScaleConfig = { Min = List.min ys; Max = List.max ys }
-
-        let plotRegions = CalculatePlotLayout height width xsc ysc
-
-        // TODO if the axis size doesn't give some minimum amount of space for the data region,
-        // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
-        // then display a box with the error?
-
-        // TODO somehow allow user to pass config for axis, ticks, etc?
-        let ac: AxisConfig = { Show = true }
-
-        let axisDrawOps = [
-            yield! DrawYAxis plotRegions.YAxis ysc ac None
-            yield! DrawXAxis plotRegions.XAxis xsc ac None
-        ]
-
-        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
+    let DrawScatter (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (pts: (float * float) list): DrawOp list =
+        // TODO refactor PointToPixel so that it doesn't take a dataregion? feels awkward
+        let dr = { Height = height; Width = width; XScale = xsc; YScale = ysc }
 
         // Convert points to SubCells
         let subCells = 
             pts
             |> List.choose (fun (x, y) ->
-                Chart.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
+                Geometry.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
             )
 
-        let scatterDrawOps = 
-            Canvas.DrawSubCells subCells Braille
-            |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
-
-        [ yield! axisDrawOps; yield! scatterDrawOps ]
+        Canvas.DrawSubCells subCells Braille

@@ -2,41 +2,137 @@ namespace libtplot
 
 open System;
 
-[<RequireQualifiedAccess>]
-module Chart =
-    // Note: x,y are in cartesian, they will be translated to terminal domain.
-    // Returns None if the input coordinates fall outside the plot region
-    let PointToPixel (region: DataRegion) (res: Resolution) (p: Point): SubCell option = 
-        let x = p.X
-        let y = p.Y
-        if x > region.XScale.Max || x < region.XScale.Min || y > region.YScale.Max || y < region.YScale.Min then
-            None
-        else
-            let (subWidth, subHeight) = Resolution.resolutionDimensions res
+// If we want to eventually expose this as some sort of shared library, maybe it makes sense to use
+// arrays and primitive types. But that's a later problem
+type Series =
+    | Candlestick of OHLC list
+    | Scatter of (float * float) list
+    | Line of (float * float) list
+
+type Plot = {
+    Height: int
+    Width: int
+    Series: Series list
+}
+
+module Plot =
+    let New (height: int) (width: int) =
+        { Height = height; Width = width; Series = [] }
+
+    let tickToString (tickFloat: float) =
+        // ticks is originally int64
+        let tickInt = int64 tickFloat
+        let dt = DateTime tickInt
+        dt.ToString()
+
+    let withCandlesticks (candles: OHLC list) (plot: Plot) =
+        { plot with Series = plot.Series @ [ Candlestick candles ] }
+
+    let withScatter (scatter: (float * float) list) (plot: Plot) =
+        { plot with Series = plot.Series @ [ Scatter scatter ] }
+
+    // Maybe move this to its own module? module Layout
+    let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
+        let yscStr = FloatFormat.FromScale ysc
+        let xscStr = FloatFormat.FromScale xsc
+
+        let yAxisWidth = yscStr.MaxChars + 1 // space for tick label + axis itself
+        let xAxisHeight = 2 // Assume that x-axis labels are single-line, + axis itself
+
+        // TODO: add title region?
+
+        let yAxisRegion = {
+            Row = 0
+            Col = 0
+            Width = yAxisWidth - 1
+            Height = height - xAxisHeight - 1
+        }
+
+        // We're gonna let the X-axis handle rendering the bottom corner of the axis (where the y-axis and x-axis intersect)
+        // Also note that the x-axis region does not extend to the left of the y-axis (below the y-axis): nothing handles that area
+        let xAxisRegion = {
+            Row = height - xAxisHeight
+            Col = yAxisWidth - 1
+            Width = width - yAxisWidth
+            Height = xAxisHeight
+        }
+
+        let dataRegion = {
+            Row = 0
+            Col = yAxisWidth
+            Height = height - xAxisHeight
+            Width = width - yAxisWidth
+        }
+
+        { 
+            Total = { Row = 0; Col = 0; Height = height; Width = width }
+            YAxis = yAxisRegion
+            XAxis = xAxisRegion
+            Data = dataRegion
+        }
+
+    let render (plot: Plot): DrawOp list =
+        // 1. Compute scaleConfigs over all series
+        let allXY = 
+            plot.Series
+            |> List.map(fun s ->
+                // Candlestick timestamps need to be converted to floats
+                match s with
+                | Candlestick dat -> 
+                    {| 
+                        XMax = float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
+                        XMin = float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
+                        YMax = (List.maxBy (fun c -> c.High) dat).High
+                        YMin = (List.minBy (fun c -> c.Low) dat).Low
+                    |}
+                | Scatter dat ->
+                    {| 
+                        XMax = dat |> List.map(fun d -> d |> fst) |> List.max
+                        XMin = dat |> List.map(fun d -> d |> fst) |> List.min
+                        YMax = dat |> List.map(fun d -> d |> snd) |> List.max
+                        YMin = dat |> List.map(fun d -> d |> snd) |> List.min
+                    |}
+                | Line dat ->
+                    {| 
+                        XMax = dat |> List.map(fun d -> d |> fst) |> List.max
+                        XMin = dat |> List.map(fun d -> d |> fst) |> List.min
+                        YMax = dat |> List.map(fun d -> d |> snd) |> List.max
+                        YMin = dat |> List.map(fun d -> d |> snd) |> List.min
+                    |}
+            )
+
+        let xsc: ScaleConfig = {
+            Min = allXY |> List.map(fun xy -> xy.XMin) |> List.min
+            Max = allXY |> List.map(fun xy -> xy.XMax) |> List.max
+        }
+
+        let ysc: ScaleConfig = {
+            Min = allXY |> List.map(fun xy -> xy.YMin) |> List.min
+            Max = allXY |> List.map(fun xy -> xy.YMax) |> List.max
+        }
+
+        // 2. Compute PlotLayout
+        // TODO if the axis size doesn't give some minimum amount of space for the data region,
+        // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
+        // then display a box with the error? similar to when btop is sized too small
+        let plotRegions = CalculatePlotLayout plot.Height plot.Width xsc ysc
+        let ac: AxisConfig = { Show = true }
+        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
+
+        // 3. Compute DrawOps for each series to the dataregion in order
+        let drawOps = [
+            yield! Drawing.DrawYAxis plotRegions.YAxis ysc ac None
+            yield! Drawing.DrawXAxis plotRegions.XAxis xsc ac None
             
-            // Shift to origin
-            let shiftedX = x - region.XScale.Min
-            let shiftedY = y - region.YScale.Min
+            for s in plot.Series do
+                let dataDrawOps = 
+                    match s with
+                    | Candlestick cs -> 
+                        Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc cs
+                    | Scatter pts -> 
+                        Drawing.DrawScatter dr.Height dr.Width xsc ysc pts 
+                    | _ -> []
+                yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
+        ]
 
-            // Total sub-pixels available
-            let totalSubX = subWidth * region.Width
-            let totalSubY = subHeight * region.Height
-
-            // Scale to sub-pixel coordinates [0, total-1]
-            let scaledSubX = float(totalSubX - 1) * (shiftedX / (region.XScale.Max - region.XScale.Min))
-            let scaledSubY = float(totalSubY - 1) * (shiftedY / (region.YScale.Max - region.YScale.Min))
-
-            // Convert to integer sub-pixel coords and clamp to valid range
-            let subX = min (totalSubX - 1) (max 0 (int(Math.Round scaledSubX)))
-            let subY = min (totalSubY - 1) (max 0 (int(Math.Round scaledSubY)))
-
-            // Flip Y (terminal coords have Y increasing downward)
-            let flippedSubY = totalSubY - 1 - subY
-
-            // Extract terminal cell and sub-cell position
-            let cellCol = subX / subWidth
-            let cellRow = flippedSubY / subHeight
-            let cellSubX = subX % subWidth
-            let cellSubY = flippedSubY % subHeight
-
-            Some {Pixel = {Row = cellRow; Col = cellCol} ; SubX = cellSubX; SubY = cellSubY }
+        drawOps

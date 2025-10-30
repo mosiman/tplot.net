@@ -53,14 +53,14 @@ type DataRegion = {
 }
 
 // Plot includes space for ticks, axes and stuff
-type Plot = {
-    Width: int
-    Height: int
-    DataRegion: DataRegion // Because DataRegion needs its own width/height, we need a good constructor for plots.
-    // Title: string option // TODO
-    XAxis: AxisConfig
-    YAxis: AxisConfig
-}
+// type Plot = {
+//     Width: int
+//     Height: int
+//     DataRegion: DataRegion // Because DataRegion needs its own width/height, we need a good constructor for plots.
+//     // Title: string option // TODO
+//     XAxis: AxisConfig
+//     YAxis: AxisConfig
+// }
 
 type SubCell = {
     Pixel: Pixel

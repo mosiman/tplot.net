@@ -17,7 +17,10 @@ let border = Drawing.Box 20 80
 let sinXs = [-5. .. 0.1 .. 10.]
 let sinYs = [ for x in sinXs do Math.Sin x ]
 
-let sinplotDrawOps = Drawing.ScatterPlot 10 60 sinXs sinYs
+let sinplotDrawOps = 
+    Plot.New 10 60
+    |> Plot.withScatter (List.zip sinXs sinYs)
+    |> Plot.render
 
 let drawOps1 =
     [
@@ -25,7 +28,6 @@ let drawOps1 =
         yield! sparkLineCvs |> Canvas.TranslateDrawOps 1 1
         yield! sinplotDrawOps |> Canvas.TranslateDrawOps 5 3
     ]
-
 
 let cvs1 =
     drawOps1
@@ -35,11 +37,10 @@ let cvs1 =
 
 Canvas.Render cvs1
 
-
 // Try rendering some candles
 let ltcusdt = 
     CsvFile.Load(__SOURCE_DIRECTORY__ + "/data/ltcusdt_15m_20230101_20230430.csv").Rows
-    |> Seq.take 100
+    |> Seq.take 300
     |> Seq.map(fun r ->
         {
             Timestamp = r.["timestamp"].AsDateTime()
@@ -53,10 +54,72 @@ let ltcusdt =
 
 Console.WriteLine "Got candles"
 
-Drawing.CandlestickPlot 20 80 ltcusdt
-|> List.fold (fun canvas op ->
-    Canvas.SetCell op.Pixel op.Char canvas
-) (Canvas.New 20 80)
-|> Canvas.Render
+// Calculate moving averages
+let maFast =
+    ltcusdt
+    |> List.windowed 25
+    |> List.map( fun window ->
+        let ts = (window |> List.last).Timestamp
+        let avgClose = window |> List.averageBy(fun c -> c.Close)
+        float ts.Ticks, avgClose
+    )
 
+// Calculate true range and plot bands
+let truerange =
+    ltcusdt
+    |> List.windowed 2 // TR requires the prev close
+    |> List.map (fun window ->
+        let ts = float (window |> List.last).Timestamp.Ticks
+        let c = window |> List.last // "current" candle
+        let p = window |> List.head // "prev" candle
+        let tr = List.max [ (c.High - c.Low); abs (c.High - p.Close); abs (c.Low - p.Close) ]
+        ts, tr
+    )
 
+let calculateATR (tr: (float * float) list) (n: int) : (float * float) list =
+    if List.length tr < n then
+        []
+    else
+        let initialWindow = List.take n tr
+        let initialATR = initialWindow |> List.map snd |> List.average
+        let initialPoint = (fst (List.last initialWindow), initialATR)
+        
+        let remaining = List.skip n tr
+        
+        let folder ((prevATR, results): float * (float * float) list) ((timestamp, currentTR): float * float) =
+            let currentATR = ((prevATR * float (n - 1)) + currentTR) / float n
+            (currentATR, (timestamp, currentATR) :: results)
+        
+        let (_, atrResults) = List.fold folder (initialATR, [initialPoint]) remaining
+        List.rev atrResults
+
+let ltcusdtATR = calculateATR truerange 50
+
+let calculateATRBandUpper (atr: (float * float) list) (bars: OHLC list) (upper: bool): (float * float) list =
+    let atrMap = atr |> Map.ofList
+    
+    bars
+    |> List.choose (fun bar ->
+        let barTimestamp = float bar.Timestamp.Ticks
+        match Map.tryFind barTimestamp atrMap with
+        | Some atrValue ->
+            let averagePrice = (bar.High + bar.Low + bar.Close) / 3.0
+            match upper with
+            | true -> Some (float bar.Timestamp.Ticks, averagePrice + (7.0 * atrValue))
+            | false -> Some (float bar.Timestamp.Ticks, averagePrice - (7.0 * atrValue))
+        | None -> None
+    )
+
+let ltcusdtATRUpper = calculateATRBandUpper ltcusdtATR ltcusdt true
+let ltcusdtATRLower = calculateATRBandUpper ltcusdtATR ltcusdt false
+
+let candleDrawOps = 
+    Plot.New 20 80
+    |> Plot.withCandlesticks ltcusdt
+    |> Plot.withScatter ltcusdtATRUpper
+    |> Plot.withScatter ltcusdtATRLower
+    |> Plot.render
+    |> List.fold (fun canvas op ->
+        Canvas.SetCell op.Pixel op.Char canvas
+    ) (Canvas.New 20 80)
+    |> Canvas.Render

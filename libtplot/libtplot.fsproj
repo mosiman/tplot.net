@@ -12,8 +12,8 @@
     <Compile Include="Resolution.fs" />
     <Compile Include="Canvas.fs" />
     <Compile Include="Geometry.fs" />
-    <Compile Include="Chart.fs" />
     <Compile Include="Drawing.fs" />
+    <Compile Include="Chart.fs" />
   </ItemGroup>
 
 </Project>
