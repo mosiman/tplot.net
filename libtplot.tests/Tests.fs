@@ -5,6 +5,52 @@ open Xunit
 open Xunit.Abstractions
 open libtplot
 
+
+// Helper method for displaying DrawOps
+// Note that ITestOutputHelper has no `Write`, only a `WriteLine` (apparently intentional: https://github.com/xunit/xunit/issues/651#issuecomment-152855489)
+let DebugDrawOps (logln: string -> unit) (ops: DrawOp list) =
+    // Create a canvas based on the size of DrawOp
+    // Display helper coordinates
+
+    let colMax = ops |> List.map(fun (op: DrawOp) -> op.Pixel.Col) |> List.max
+    let rowMax = ops |> List.map(fun (op: DrawOp) -> op.Pixel.Row) |> List.max
+
+    let cvs = 
+        ops
+        |> List.fold(fun canvas op ->
+            // Log warnings if pixel is outside of canvas bounds
+            if op.Pixel.Col < 0 || op.Pixel.Row < 0 then
+                logln $"[WARN] pixel {op.Pixel} is out of bounds for canvas with height {rowMax}, width {colMax}"
+                canvas
+            else
+                Canvas.SetCell op.Pixel op.Char canvas
+        ) (Canvas.New (rowMax + 1) (colMax + 1))
+
+    // Write the top helper coordinates
+
+    let mutable colGrid = " " // first element reserved for the rowGrid
+    for i in 0 .. colMax do
+        let idx = i % 10
+        if idx = 0 then
+            colGrid <- colGrid + "|"
+        else
+            colGrid <- colGrid + string(idx)
+
+    logln colGrid
+    for row in 0 .. Array2D.length1 cvs - 1 do
+        let mutable rowStr = ""
+        let rowIdx = row % 10
+        if rowIdx = 0 then
+            rowStr <- rowStr + "-"
+        else
+            rowStr <- rowStr + (string rowIdx)
+
+        for col in 0 .. Array2D.length2 cvs - 1 do
+            rowStr <- rowStr + $"{cvs[row,col]}"
+        logln rowStr
+    logln colGrid
+    ()
+
 // ============================================================================
 // Resolution Tests
 // ============================================================================
@@ -576,17 +622,18 @@ type FloatFormatTests(output: ITestOutputHelper) =
 
     [<Fact>]
     let ``FromScale handles a zero range`` () =
-        let scale = { Min = 10.123; Max = 10.123 }
+        let scale = { Min = 10.0; Max = 10.0 }
         let format = FloatFormat.FromScale scale
-        Assert.Equal("10.123", format.Min)
-        Assert.Equal("10.123", format.Max)
+        // If numbers are equal, we will end up hitting maxPrecision
+        Assert.Equal("10.0000000000000000", format.Min)
+        Assert.Equal("10.0000000000000000", format.Max)
 
     [<Fact>]
     let ``FromScale handles ranges that cross zero`` () =
         let scale = { Min = -10.5; Max = 10.5 }
         let format = FloatFormat.FromScale scale
-        Assert.Equal("-10.5", format.Min)
-        Assert.Equal("10.5", format.Max)
+        Assert.Equal("-10", format.Min)
+        Assert.Equal("10", format.Max)
 
 // ============================================================================
 // Drawing Axis Tests
@@ -598,6 +645,8 @@ type DrawingAxisTests(output: ITestOutputHelper) =
         let xsc = { Min = 0.0; Max = 100.0 }
         let ac = { Show = true } // Assuming AxisConfig has a 'Show' field
         let ops = Drawing.DrawXAxis region xsc ac None
+
+        DebugDrawOps output.WriteLine ops
 
         // Assert that '0' is at (region.Row + 1, region.Col + 1)
         Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row + 1 && op.Pixel.Col = region.Col + 1), "Expected '0' at (region.Row + 1, region.Col + 1)")

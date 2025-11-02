@@ -38,21 +38,33 @@ module FloatFormat =
         findMinPrecision 1 maxPrecision
 
     let FromScale (sc: ScaleConfig) =
+        let sciPrecThreshold = 6 // if prec > sciPrecThreshold, switch to scientific rep.
         let maxPrecision = 16
+
         let rec findMinPrecision prec maxPrecision =
-            // TODO stop using "G" -- both min and max should use the same format (both either f or E)
-            let min = sc.Min.ToString $"G{prec}"
-            let max = sc.Max.ToString $"G{prec}"
-            let maxChars = 
-                [min; max]
+            let fpMin = sc.Min.ToString $"F{prec}"
+            let fpMax = sc.Max.ToString $"F{prec}"
+
+            let sciMin = sc.Min.ToString $"E{prec}"
+            let sciMax = sc.Max.ToString $"E{prec}"
+
+            let fpMaxChars = 
+                [fpMin; fpMax]
                 |> List.maxBy(fun s -> s.Length)
                 |> String.length
 
-            if prec >= maxPrecision then
-                {| Min = min; Max = max; MaxChars = maxChars |}
-            else if min <> max then
-                {| Min = min; Max = max; MaxChars = maxChars |}
+            let sciMaxChars =
+                [sciMin; sciMax]
+                |> List.maxBy(fun s -> s.Length)
+                |> String.length
+
+            if prec >= maxPrecision then // give up. Prefer fixed point
+                {| Min = fpMin; Max = fpMax; MaxChars = fpMaxChars |}
+            else if fpMin <> fpMax then // if min and max are the same, prec is not high enough. Note, preferred over sci.
+                {| Min = fpMin; Max = fpMax; MaxChars = fpMaxChars |}
+            else if (prec > sciPrecThreshold) && (sciMin <> sciMax) then // if min and max are the same, prec is not high enough.
+                {| Min = sciMin; Max = sciMax; MaxChars = sciMaxChars |}
             else
                 findMinPrecision (prec + 1) maxPrecision
 
-        findMinPrecision 1 maxPrecision
+        findMinPrecision 0 maxPrecision
