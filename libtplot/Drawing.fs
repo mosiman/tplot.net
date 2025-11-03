@@ -239,3 +239,11 @@ module Drawing =
         let operations = Canvas.DrawSubCells subCells Braille
 
         applyColor operations color
+
+    let DrawHighlightColumns (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (xs: float list): DrawOp list =
+        // Emits DrawOps at the column corresponding with xs in the dataregion, using color as the background.
+        // All rows at the specified column will be highlighted.
+        [ for x in xs do
+            let normalized = (x - xsc.Min) / (xsc.Max - xsc.Min)
+            let scaledIndex = int(normalized * float width) |> max 0 |> min (width - 1)
+            yield! [ for row in 0 .. (height - 1) do DrawOp.New {Row = row; Col = scaledIndex} ' ' |> DrawOp.WithBackground color ] ]

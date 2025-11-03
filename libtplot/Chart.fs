@@ -15,6 +15,7 @@ type Series =
     | Candlestick of (OHLC list * SeriesConfig option)
     | Scatter of ((float * float) list * SeriesConfig option)
     | Line of ((float * float) list * SeriesConfig option)
+    | ColumnHighlight of (float list * SeriesConfig option)
 
 type Plot = {
     Height: int
@@ -37,6 +38,9 @@ module Plot =
 
     let withScatter (scatter: (float * float) list) (color: Color option) (plot: Plot) =
         { plot with Series = plot.Series @ [ Scatter (scatter, Some {Color = color}) ] }
+
+    let withColumnHighlight (xs: float list) (color: Color option) (plot: Plot) =
+        { plot with Series = plot.Series @ [ ColumnHighlight (xs, Some {Color = color}) ] }
 
     // Maybe move this to its own module? module Layout
     let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
@@ -87,35 +91,42 @@ module Plot =
                 match s with
                 | Candlestick (dat, config) -> 
                     {| 
-                        XMax = float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
-                        XMin = float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
-                        YMax = (List.maxBy (fun c -> c.High) dat).High
-                        YMin = (List.minBy (fun c -> c.Low) dat).Low
+                        XMax = Some (float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        XMin = Some (float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        YMax = Some ((List.maxBy (fun c -> c.High) dat).High)
+                        YMin = Some ((List.minBy (fun c -> c.Low) dat).Low)
                     |}
                 | Scatter (dat, config) ->
                     {| 
-                        XMax = dat |> List.map(fun d -> d |> fst) |> List.max
-                        XMin = dat |> List.map(fun d -> d |> fst) |> List.min
-                        YMax = dat |> List.map(fun d -> d |> snd) |> List.max
-                        YMin = dat |> List.map(fun d -> d |> snd) |> List.min
+                        XMax = Some (dat |> List.map(fun d -> d |> fst) |> List.max)
+                        XMin = Some (dat |> List.map(fun d -> d |> fst) |> List.min)
+                        YMax = Some (dat |> List.map(fun d -> d |> snd) |> List.max)
+                        YMin = Some (dat |> List.map(fun d -> d |> snd) |> List.min)
                     |}
                 | Line (dat, config) ->
                     {| 
-                        XMax = dat |> List.map(fun d -> d |> fst) |> List.max
-                        XMin = dat |> List.map(fun d -> d |> fst) |> List.min
-                        YMax = dat |> List.map(fun d -> d |> snd) |> List.max
-                        YMin = dat |> List.map(fun d -> d |> snd) |> List.min
+                        XMax = Some (dat |> List.map(fun d -> d |> fst) |> List.max)
+                        XMin = Some (dat |> List.map(fun d -> d |> fst) |> List.min)
+                        YMax = Some (dat |> List.map(fun d -> d |> snd) |> List.max)
+                        YMin = Some (dat |> List.map(fun d -> d |> snd) |> List.min)
+                    |}
+                | ColumnHighlight (dat, config) -> // only xs are specified, so there's no ymin/ymax
+                    {| 
+                        XMax = Some (dat |> List.max)
+                        XMin = Some (dat |> List.min)
+                        YMax = None
+                        YMin = None
                     |}
             )
 
         let xsc: ScaleConfig = {
-            Min = allXY |> List.map(fun xy -> xy.XMin) |> List.min
-            Max = allXY |> List.map(fun xy -> xy.XMax) |> List.max
+            Min = allXY |> List.choose(fun xy -> xy.XMin) |> List.min
+            Max = allXY |> List.choose(fun xy -> xy.XMax) |> List.max
         }
 
         let ysc: ScaleConfig = {
-            Min = allXY |> List.map(fun xy -> xy.YMin) |> List.min
-            Max = allXY |> List.map(fun xy -> xy.YMax) |> List.max
+            Min = allXY |> List.choose(fun xy -> xy.YMin) |> List.min
+            Max = allXY |> List.choose(fun xy -> xy.YMax) |> List.max
         }
 
         // 2. Compute PlotLayout
@@ -142,6 +153,14 @@ module Plot =
                             | Some x -> x.Color
                             | None -> None
                         Drawing.DrawScatter dr.Height dr.Width xsc ysc color (pts |> fst) 
+                    | ColumnHighlight s ->
+                        let color =
+                            match (s |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+
+                        let xs = s |> fst
+                        Drawing.DrawHighlightColumns dr.Height dr.Width xsc ysc color xs
                     | _ -> []
                 yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
         ]

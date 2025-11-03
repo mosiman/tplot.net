@@ -20,7 +20,11 @@ module Canvas =
             // TODO: we may need to be fancy with drawOps in the future
             // E.g. two different braille characters that can be combined? How do the colours combine?
             // E.g. if we set a background line, we need to make sure we don't overwrite the foreground chars.
-            cvs[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
+            let current = cvs[op.Pixel.Row,op.Pixel.Col]
+            // If op is a highlight (char = ' '; background is some), then we need to highlight the existing row and not overwrite the char.
+            match (op.Char, op.Foreground, op.Background) with
+            | ' ', _, Some x -> cvs[op.Pixel.Row, op.Pixel.Col] <- {current with Background = op.Background}
+            | _, _, _ -> cvs[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
 
         let mutable cvs' = Array2D.copy cvs
 

@@ -109,11 +109,17 @@ let calculateATRBandUpper (atr: (float * float) list) (bars: OHLC list) (upper: 
 let ltcusdtATRUpper = calculateATRBandUpper ltcusdtATR ltcusdt true
 let ltcusdtATRLower = calculateATRBandUpper ltcusdtATR ltcusdt false
 
+let randomCols(n: int) = ltcusdt |> List.sortBy(fun _ -> Random().Next()) |> List.map(fun c -> float c.Timestamp.Ticks) |> List.take n
+let highlightColorGreen = Rgb (69uy,92uy,45uy)
+let highlightColorRed = Rgb (122uy,47uy,65uy)
+
 let candleDrawOps = 
     Plot.New 20 80
     |> Plot.withCandlesticks ltcusdt
     |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan)
     |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
+    |> Plot.withColumnHighlight (randomCols 5) (Some highlightColorGreen)
+    |> Plot.withColumnHighlight (randomCols 3) (Some highlightColorRed)
     |> Plot.render
     |> Canvas.Paint (Canvas.New 20 80)
     |> Canvas.RenderAnsi
