@@ -16,19 +16,17 @@ module Canvas =
 
     let Paint (cvs: Canvas) (ops: DrawOp list) =
         // TODO: benchmark against mutable SetCell
-        let SetCell (op: DrawOp) (cvs: Canvas): Canvas =
-            let cvs' =  Array2D.copy cvs
-            let current = cvs'[op.Pixel.Row,op.Pixel.Col]
+        let SetCellMutable (op: DrawOp) (cvs: Canvas) =
             // TODO: we may need to be fancy with drawOps in the future
             // E.g. two different braille characters that can be combined? How do the colours combine?
             // E.g. if we set a background line, we need to make sure we don't overwrite the foreground chars.
-            cvs'[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
-            cvs'
+            cvs[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
 
-        ops
-        |> List.fold (fun canvas op ->
-            SetCell op canvas
-        ) cvs
+        let mutable cvs' = Array2D.copy cvs
+
+        for op in ops do
+            SetCellMutable op cvs'
+        cvs'
 
     let TranslateDrawOps (rows: int) (cols: int) (drawOps: DrawOp list): DrawOp list =
         drawOps
