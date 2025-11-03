@@ -30,7 +30,8 @@ let drawOps1 =
     ]
 
 Canvas.Paint (Canvas.New 20 80) drawOps1
-|> Canvas.Render
+|> Canvas.RenderAnsi
+|> Console.WriteLine
 
 // Try rendering some candles
 let ltcusdt = 
@@ -115,4 +116,5 @@ let candleDrawOps =
     |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
     |> Plot.render
     |> Canvas.Paint (Canvas.New 20 80)
-    |> Canvas.Render
+    |> Canvas.RenderAnsi
+    |> Console.WriteLine

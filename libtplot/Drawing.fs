@@ -5,6 +5,16 @@ open System;
 
 [<RequireQualifiedAccess>]
 module Drawing =
+
+    let applyColor (ops: DrawOp list) (color: Color option): DrawOp list =
+        // It's kinda doodoo that we generate ops and then have to do another pass to apply color,
+        // but I was too lazy to change all the DrawOp.New calls to include |> WithForeground ...
+        // This is low hanging fruit for when we need to eek out some more performance.
+
+        match color with
+        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops
+
     // Returns a drawing with points contained within height/width
     let Box (height: int) (width: int) (color: Color option): DrawOp list =
         // Create all the cell operations and apply them in one fold
@@ -26,23 +36,20 @@ module Drawing =
                 DrawOp.New {Row = row; Col = width - 1} UnicodeMarkers.BoxV
         ]
 
-        match color with
-        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> operations
+        applyColor operations color
 
     // Returns a drawing of specified height and width, with a line drawn inside the given rectangle
     // with the coordinates as specified (with "Canvas" coordinate system: y increases downwards, starting 0,0).
     // Will probably complain if you try to draw outside the canvas.
     let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char) (color: Color option): DrawOp list =
         let points = Geometry.Bresenham p0 p1
-        let ops =
+        let operations =
             points
             |> List.map (fun p ->
                 DrawOp.New p c
             )
-        match color with
-        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> ops
+
+        applyColor operations color
 
     let SparkLine (values: float[]) (width: int) (color: Color option): DrawOp list =
         let cvs = Canvas.New 1 width
@@ -62,35 +69,29 @@ module Drawing =
         let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
 
         // plot each char, rounding the scaledBucketReps such that they map to an index of chars
-        let ops = 
+        let operations = 
             [0 .. buckets.Length - 1]
             |> List.map (fun xi ->
                 let charsIdx = int(Math.Round(scaledBucketReps[xi]))
                 DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
             )
-        match color with
-        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> ops
+        applyColor operations color
 
     // TODO: should have a decent text-drawing function. For now, this will do.
     // place text at the given row and col, left justified.
     let drawTextLeft (row: int) (col: int) (color: Color option) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray
-        let ops = 
+        let operations = 
             [ for charIdx in 0 .. (chars.Length - 1) do
                 DrawOp.New {Row = row; Col = col + charIdx} chars[charIdx] ]
-        match color with
-        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> ops
+        applyColor operations color
     // place text at the given row and col, right justified.
     let drawTextRight (row: int) (col: int) (color: Color option) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray |> Array.rev
-        let ops = 
+        let operations = 
             [ for charIdx in 0 .. (chars.Length - 1) do
                 DrawOp.New {Row = row; Col = col - charIdx} chars[charIdx] ]
-        match color with
-        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> ops
+        applyColor operations color
 
     let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
         let yscStr = 
@@ -113,9 +114,7 @@ module Drawing =
             yield! drawTextRight (region.Row + region.Height) (region.Col + region.Width - 1) None yscStr.Min
         ]
 
-        match color with
-        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> operations
+        applyColor operations color
 
     let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
@@ -141,9 +140,7 @@ module Drawing =
             yield! drawTextRight (region.Row + 1) (region.Col + region.Width) None xscStr.Max
         ]
 
-        match color with
-        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
-        | None -> operations
+        applyColor operations color
 
     // Pixel represents the where the candle starts from the top
     let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): DrawOp list =
@@ -200,6 +197,7 @@ module Drawing =
         // TODO: make this configurable in the future (but not now, too much effort)
         //       - Dense data: (more candles than width) option to switch to lineplot of avg or close or something like that
         //       - Sparse data: (less candles than width) option to switch to braille candles that expand to the width.
+        //       - Specify color for bull bar vs bear bar
 
         let bucketedCandles =
             candles
@@ -238,8 +236,6 @@ module Drawing =
                 Geometry.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
             )
 
-        let ops = Canvas.DrawSubCells subCells Braille
+        let operations = Canvas.DrawSubCells subCells Braille
 
-        match color with
-        | Some _ -> ops |> List.map (fun op -> op |> DrawOp.WithForeground color)
-        | None -> ops
+        applyColor operations color

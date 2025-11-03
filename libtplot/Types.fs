@@ -14,6 +14,7 @@ type Color =
 
 type DrawOp = { Pixel: Pixel; Char: char; Foreground: Color option; Background: Color option}
 
+// TODO put this somewhere better?
 [<RequireQualifiedAccess>]
 module DrawOp =
     let New (pixel: Pixel) (char: char): DrawOp =
@@ -66,24 +67,8 @@ type DataRegion = {
     YScale: ScaleConfig
 }
 
-// Plot includes space for ticks, axes and stuff
-// type Plot = {
-//     Width: int
-//     Height: int
-//     DataRegion: DataRegion // Because DataRegion needs its own width/height, we need a good constructor for plots.
-//     // Title: string option // TODO
-//     XAxis: AxisConfig
-//     YAxis: AxisConfig
-// }
-
 type SubCell = {
     Pixel: Pixel
     SubX: int // Sub-position depending on the resolution: standard, dual, quad, etc
     SubY: int // SubX, SubY follow "cartesian domain" (y is upwards) but is not a Point because they are ints.
-}
-
-
-type SparkLine = {
-    Values: float[]
-    Width: int
 }
