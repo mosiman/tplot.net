@@ -19,11 +19,16 @@ let DebugDrawOps (logln: string -> unit) (ops: DrawOp list) =
         ops
         |> List.fold(fun canvas op ->
             // Log warnings if pixel is outside of canvas bounds
+            let SetCell (p: Pixel) (c: char) (cvs: Canvas): Canvas =
+                let cvs' =  Array2D.copy cvs
+                cvs'[p.Row,p.Col] <- c
+                cvs'
+
             if op.Pixel.Col < 0 || op.Pixel.Row < 0 then
                 logln $"[WARN] pixel {op.Pixel} is out of bounds for canvas with height {rowMax}, width {colMax}"
                 canvas
             else
-                Canvas.SetCell op.Pixel op.Char canvas
+                SetCell op.Pixel op.Char canvas
         ) (Canvas.New (rowMax + 1) (colMax + 1))
 
     // Write the top helper coordinates
@@ -153,76 +158,6 @@ type CanvasTests (output: ITestOutputHelper) =
             for col in 0..4 do
                 Assert.Equal(' ', cvs.[row, col])
 
-    [<Fact>]
-    let ``Canvas.SetCell sets character at correct position`` () =
-        let cvs = 
-            Canvas.New 10 10
-            |> Canvas.SetCell {Row = 5; Col = 3} 'X'
-        Assert.Equal('X', cvs.[5, 3])
-
-    [<Fact>]
-    let ``Canvas.Blit copies source to destination`` () =
-        let src =
-            Canvas.New 2 2
-            |> Canvas.SetCell {Row = 0; Col = 0} 'A'
-            |> Canvas.SetCell {Row = 0; Col = 1} 'B'
-            |> Canvas.SetCell {Row = 1; Col = 0} 'C'
-            |> Canvas.SetCell {Row = 1; Col = 1} 'D'
-        
-        let dest = 
-            Canvas.New 5 5
-            |> Canvas.Blit src {Row = 1; Col = 2}
-        
-        Assert.Equal('A', dest.[1, 2])
-        Assert.Equal('B', dest.[1, 3])
-        Assert.Equal('C', dest.[2, 2])
-        Assert.Equal('D', dest.[2, 3])
-
-    [<Fact>]
-    let ``Canvas.Blit handles partial overlap at boundaries`` () =
-        let src = 
-            Canvas.New 3 3
-            |> Canvas.SetCell {Row = 0; Col = 0} 'X'
-        
-        let dest = 
-            Canvas.New 5 5
-            |> Canvas.Blit src {Row = 4; Col = 4} // only 1x1 should fit
-        
-        Assert.Equal('X', dest.[4, 4])
-
-    [<Fact>]
-    let ``Canvas.SetSubCells with single Quad subcell`` () =
-        let subCells = [
-            { Pixel = {Col = 2; Row = 2}; SubX = 0; SubY = 0 } // top-left of quad
-        ]
-        let cvs = 
-            Canvas.New 5 5
-            |> Canvas.SetSubCells subCells Quad
-        Assert.NotEqual(' ', cvs.[2, 2])
-
-    [<Fact>]
-    let ``Canvas.SetSubCells with multiple overlapping Quad subcells`` () =
-        let subCells = [
-            { Pixel = {Col = 2; Row = 2}; SubX = 0; SubY = 0 } // top-left
-            { Pixel = {Col = 2; Row = 2}; SubX = 1; SubY = 1 } // bottom-right
-        ]
-        let cvs =
-            Canvas.New 5 5
-            |> Canvas.SetSubCells subCells Quad
-        // Should create a diagonal pattern (▚)
-        Assert.Equal('▚', cvs.[2, 2])
-
-    [<Fact>]
-    let ``Canvas.SetSubCells with Braille creates valid character`` () =
-        let subCells = [
-            { Pixel = {Col = 1; Row = 1}; SubX = 0; SubY = 0 }
-            { Pixel = {Col = 1; Row = 1}; SubX = 1; SubY = 0 }
-        ]
-        let cvs = 
-            Canvas.New 5 5
-            |> Canvas.SetSubCells subCells Braille
-        // Should be a braille character (not space)
-        Assert.NotEqual(' ', cvs.[1, 1])
 
 // ============================================================================
 // Geometry.ScalePointToPlot Tests
@@ -955,44 +890,6 @@ type FloatFormatPrecisionTests(output: ITestOutputHelper) =
         // Should distinguish between these very close numbers
         Assert.NotEqual<string>(format.Min, format.Max)
 
-// ============================================================================
-// Canvas Blitting Boundary Tests
-// ============================================================================
-
-type CanvasBlittingBoundaryTests(output: ITestOutputHelper) =
-    [<Fact>]
-    let ``Blit operations at canvas edges`` () =
-        let src = 
-            Canvas.New 3 3
-            |> Canvas.SetCell {Row = 0; Col = 0} 'A'
-            |> Canvas.SetCell {Row = 0; Col = 1} 'B'
-            |> Canvas.SetCell {Row = 0; Col = 2} 'C'
-            |> Canvas.SetCell {Row = 1; Col = 0} 'D'
-            |> Canvas.SetCell {Row = 1; Col = 1} 'E'
-            |> Canvas.SetCell {Row = 1; Col = 2} 'F'
-            |> Canvas.SetCell {Row = 2; Col = 0} 'G'
-            |> Canvas.SetCell {Row = 2; Col = 1} 'H'
-            |> Canvas.SetCell {Row = 2; Col = 2} 'I'
-        
-        let dest = Canvas.New 5 5
-        
-        // Blit at position (0, 3) - only 2 columns of the source will fit
-        let result = Canvas.Blit src {Row = 0; Col = 3} dest
-        
-        // Check specific positions that should have been copied
-        Assert.Equal('B', result.[0, 4]) // Source position (0,1) -> Dest position (0,4)
-        Assert.Equal('E', result.[1, 4]) // Source position (1,1) -> Dest position (1,4)
-        Assert.Equal('H', result.[2, 4]) // Source position (2,1) -> Dest position (2,4)
-        
-        // Verify that most positions remain empty (space character)
-        let nonSpaceCount = 
-            [| for row in 0..4 do
-                [| for col in 0..4 do
-                    result.[row, col] |] |]
-            |> Array.collect (Array.filter (fun c -> c <> ' '))
-            |> Array.length
-        
-        Assert.True(nonSpaceCount <= 6, "Only overlapping pixels should be copied, got " + string nonSpaceCount + " non-space characters")
 
 // ============================================================================
 // Render Integration Edge Cases

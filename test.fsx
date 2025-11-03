@@ -29,13 +29,8 @@ let drawOps1 =
         yield! sinplotDrawOps |> Canvas.TranslateDrawOps 5 3
     ]
 
-let cvs1 =
-    drawOps1
-    |> List.fold (fun canvas op ->
-        Canvas.SetCell op.Pixel op.Char canvas
-    ) (Canvas.New 20 80)
-
-Canvas.Render cvs1
+Canvas.Paint (Canvas.New 20 80) drawOps1
+|> Canvas.Render
 
 // Try rendering some candles
 let ltcusdt = 
@@ -119,7 +114,5 @@ let candleDrawOps =
     |> Plot.withScatter ltcusdtATRUpper
     |> Plot.withScatter ltcusdtATRLower
     |> Plot.render
-    |> List.fold (fun canvas op ->
-        Canvas.SetCell op.Pixel op.Char canvas
-    ) (Canvas.New 20 80)
+    |> Canvas.Paint (Canvas.New 20 80)
     |> Canvas.Render
