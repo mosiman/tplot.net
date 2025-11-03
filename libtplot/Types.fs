@@ -9,7 +9,10 @@ type Point = { X: float; Y: float }
 //     a mathematical point is often indexed [x,y] (swapped)
 type Pixel = { Row: int; Col: int}
 
-type DrawOp = { Pixel: Pixel; Char: char}
+type Color =
+    | Rgb of byte * byte * byte
+
+type DrawOp = { Pixel: Pixel; Char: char; Foreground: Color option; Background: Color option}
 
 type OHLC = {
     Timestamp: System.DateTime

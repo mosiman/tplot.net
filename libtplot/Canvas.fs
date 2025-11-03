@@ -87,5 +87,5 @@ module Canvas =
             
             // Get the character and set it
             let c = Resolution.getCharacter res mask
-            {Pixel = {Row = row; Col = col}; Char = c}
+            {Pixel = {Row = row; Col = col}; Char = c; Foreground = None; Background = None}
         )

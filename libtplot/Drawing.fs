@@ -9,20 +9,20 @@ module Drawing =
         // Create all the cell operations and apply them in one fold
         let operations = [
             // Corners
-            {Pixel = {Row = 0; Col = 0}; Char = UnicodeMarkers.BoxCornerTL}
-            {Pixel = {Row = 0; Col = width - 1}; Char = UnicodeMarkers.BoxCornerTR}
-            {Pixel = {Row = height - 1; Col = 0}; Char = UnicodeMarkers.BoxCornerBL}
-            {Pixel = {Row = height - 1; Col = width - 1}; Char = UnicodeMarkers.BoxCornerBR}
+            {Pixel = {Row = 0; Col = 0}; Char = UnicodeMarkers.BoxCornerTL; Foreground = None; Background = None}
+            {Pixel = {Row = 0; Col = width - 1}; Char = UnicodeMarkers.BoxCornerTR; Foreground = None; Background = None}
+            {Pixel = {Row = height - 1; Col = 0}; Char = UnicodeMarkers.BoxCornerBL; Foreground = None; Background = None}
+            {Pixel = {Row = height - 1; Col = width - 1}; Char = UnicodeMarkers.BoxCornerBR; Foreground = None; Background = None}
             
             // Top and bottom edges
             for col in 1 .. (width - 2) do
-                {Pixel = {Row = 0; Col = col}; Char = UnicodeMarkers.BoxH}
-                {Pixel = {Row = height - 1; Col = col}; Char = UnicodeMarkers.BoxH}
+                {Pixel = {Row = 0; Col = col}; Char = UnicodeMarkers.BoxH; Foreground = None; Background = None}
+                {Pixel = {Row = height - 1; Col = col}; Char = UnicodeMarkers.BoxH; Foreground = None; Background = None}
             
             // Left and right edges  
             for row in 1 .. (height - 2) do
-                {Pixel = {Row = row; Col = 0}; Char = UnicodeMarkers.BoxV}
-                {Pixel = {Row = row; Col = width - 1}; Char = UnicodeMarkers.BoxV}
+                {Pixel = {Row = row; Col = 0}; Char = UnicodeMarkers.BoxV; Foreground = None; Background = None}
+                {Pixel = {Row = row; Col = width - 1}; Char = UnicodeMarkers.BoxV; Foreground = None; Background = None}
         ]
         
         operations
@@ -34,7 +34,7 @@ module Drawing =
         let points = Geometry.Bresenham p0 p1
         points
         |> List.map (fun p ->
-            {Pixel = p; Char = c}
+            {Pixel = p; Char = c; Foreground = None; Background = None}
         )
 
     let SparkLine (values: float[]) (width: int): DrawOp list =
@@ -58,7 +58,7 @@ module Drawing =
         [0 .. buckets.Length - 1]
         |> List.map (fun xi ->
             let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-            { Pixel = {Row = 0; Col = xi}; Char = chars[charsIdx]}
+            { Pixel = {Row = 0; Col = xi}; Char = chars[charsIdx]; Foreground = None; Background = None}
         )
 
     // TODO: should have a decent text-drawing function. For now, this will do.
@@ -66,12 +66,12 @@ module Drawing =
     let drawTextLeft (row: int) (col: int) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray
         [ for charIdx in 0 .. (chars.Length - 1) do
-            {Pixel = {Row = row; Col = col + charIdx}; Char = chars[charIdx]} ]
+            {Pixel = {Row = row; Col = col + charIdx}; Char = chars[charIdx]; Foreground = None; Background = None} ]
     // place text at the given row and col, right justified.
     let drawTextRight (row: int) (col: int) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray |> Array.rev
         [ for charIdx in 0 .. (chars.Length - 1) do
-            {Pixel = {Row = row; Col = col - charIdx}; Char = chars[charIdx]} ]
+            {Pixel = {Row = row; Col = col - charIdx}; Char = chars[charIdx]; Foreground = None; Background = None} ]
 
     let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): DrawOp list =
         let yscStr = 
@@ -87,7 +87,7 @@ module Drawing =
         let operations: DrawOp list = [
             // Render the Y-axis
             for row in region.Row .. region.Height do
-                yield {Pixel = {Row = row; Col = region.Col + region.Width}; Char = UnicodeMarkers.BoxV}
+                yield {Pixel = {Row = row; Col = region.Col + region.Width}; Char = UnicodeMarkers.BoxV; Foreground = None; Background = None}
 
             // Render the Y-ticks
             yield! drawTextRight region.Row (region.Col + region.Width - 1) yscStr.Max
@@ -109,11 +109,11 @@ module Drawing =
                 {| Max = max; Min = min; MaxChars = maxChars |}
         let operations: DrawOp list = [
             // Render corner
-            yield {Pixel = {Row = region.Row; Col = region.Col}; Char = UnicodeMarkers.BoxCornerBL}
+            yield {Pixel = {Row = region.Row; Col = region.Col}; Char = UnicodeMarkers.BoxCornerBL; Foreground = None; Background = None}
 
             // Render X Axis (except for corner)
             for col in (region.Col + 1) .. (region.Col + region.Width) do // 0th index is the corner
-                yield {Pixel = {Row = region.Row; Col = col}; Char = UnicodeMarkers.BoxH}
+                yield {Pixel = {Row = region.Row; Col = col}; Char = UnicodeMarkers.BoxH; Foreground = None; Background = None}
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
             yield! drawTextLeft (region.Row + 1) (region.Col + 1) xscStr.Min
@@ -155,19 +155,19 @@ module Drawing =
         let drawOps = [
             let ftr = floatToRow height ysc
             for idx in ftr(lowWickRange[0]) .. ftr(lowWickRange[1]) do
-                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV}
+                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV; Foreground = None; Background = None}
 
             for idx in ftr(highWickRange[0]) .. ftr(highWickRange[1]) do
-                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV}
+                yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxV; Foreground = None; Background = None}
 
             // drawing body last prioritizes drawing body over wicks
             // Note that drawing full-width blocks right next to each other is pretty ugly, so trying to use heavy vertical
             // Might be worth spacing out candlestick though idk
             for idx in ftr(bodyRange[0]) .. ftr(bodyRange[1]) do
                 match candle.Close - candle.Open with
-                | x when x > 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavy} // "Green" candle (bull)
-                | x when x < 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavyTripleDash} // "Red" candle (bear)
-                | x when x = 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxHV}
+                | x when x > 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavy; Foreground = None; Background = None} // "Green" candle (bull)
+                | x when x < 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxVHeavyTripleDash; Foreground = None; Background = None} // "Red" candle (bear)
+                | x when x = 0 -> yield {Pixel = {Col = pixel.Col; Row = pixel.Row + idx}; Char = UnicodeMarkers.BoxHV; Foreground = None; Background = None}
                 | _ -> ()
         ]
         drawOps
