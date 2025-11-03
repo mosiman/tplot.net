@@ -315,7 +315,7 @@ type GeometryTests(output: ITestOutputHelper) =
 type DrawingTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Drawing.Box has corners`` () =
-        let ops = Drawing.Box 5 5
+        let ops = Drawing.Box 5 5 None
         let opsMap = 
             ops
             |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
@@ -327,7 +327,7 @@ type DrawingTests(output: ITestOutputHelper) =
 
     [<Fact>]
     let ``Drawing.Box has edges`` () =
-        let ops = Drawing.Box 5 5
+        let ops = Drawing.Box 5 5 None
         let opsMap =
             ops
             |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
@@ -342,7 +342,7 @@ type DrawingTests(output: ITestOutputHelper) =
 
     [<Fact>]
     let ``Drawing.Line draws character along path`` () =
-        let ops = Drawing.Line 10 10 {Row = 0; Col = 0} {Row = 5; Col = 5} 'X'
+        let ops = Drawing.Line 10 10 {Row = 0; Col = 0} {Row = 5; Col = 5} 'X' None
         let opsMap =
             ops
             |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
@@ -353,7 +353,7 @@ type DrawingTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Drawing.SparkLine creates correct characters`` () =
         let values = [| 1.; 2.; 3.; 4.; 5. |]
-        let ops = Drawing.SparkLine values 5
+        let ops = Drawing.SparkLine values 5 None
         let opsMap =
             ops
             |> List.map(fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
@@ -579,7 +579,7 @@ type DrawingAxisTests(output: ITestOutputHelper) =
         let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
         let xsc = { Min = 0.0; Max = 100.0 }
         let ac = { Show = true } // Assuming AxisConfig has a 'Show' field
-        let ops = Drawing.DrawXAxis region xsc ac None
+        let ops = Drawing.DrawXAxis region xsc ac None None
 
         DebugDrawOps output.WriteLine ops
 
@@ -597,7 +597,7 @@ type DrawingAxisTests(output: ITestOutputHelper) =
         let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
         let ysc = { Min = 0.0; Max = 100.0 }
         let ac = { Show = true }
-        let ops = Drawing.DrawYAxis region ysc ac None
+        let ops = Drawing.DrawYAxis region ysc ac None None
 
         // Assert that the last '0' from '0' is at (region.Row + region.Height, region.Col + region.Width - 1)
         Assert.True(ops |> List.exists (fun op -> op.Char = '0' && op.Pixel.Row = region.Row + region.Height && op.Pixel.Col = region.Col + region.Width - 1), "Expected '0' at (region.Row + region.Height, region.Col + region.Width - 1)")
@@ -911,7 +911,7 @@ type RenderIntegrationEdgeCaseTests(output: ITestOutputHelper) =
         
         let plot = Plot.New 10 20
                     |> Plot.withCandlesticks candlesticks
-                    |> Plot.withScatter scatter
+                    |> Plot.withScatter scatter None
         
         let ops = Plot.render plot
         

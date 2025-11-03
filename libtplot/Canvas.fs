@@ -18,6 +18,10 @@ module Canvas =
         // TODO: benchmark against mutable SetCell
         let SetCell (op: DrawOp) (cvs: Canvas): Canvas =
             let cvs' =  Array2D.copy cvs
+            let current = cvs'[op.Pixel.Row,op.Pixel.Col]
+            // TODO: we may need to be fancy with drawOps in the future
+            // E.g. two different braille characters that can be combined? How do the colours combine?
+            // E.g. if we set a background line, we need to make sure we don't overwrite the foreground chars.
             cvs'[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
             cvs'
 

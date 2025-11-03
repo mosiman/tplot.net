@@ -19,11 +19,11 @@ module DrawOp =
     let New (pixel: Pixel) (char: char): DrawOp =
         {Pixel = pixel; Char = char; Foreground = None; Background = None}
 
-    let WithForeground (op: DrawOp) (color: Color): DrawOp =
-        {op with Foreground = Some color}
+    let WithForeground (color: Color option) (op: DrawOp): DrawOp =
+        {op with Foreground = color}
 
-    let WithBackground (op: DrawOp) (color: Color): DrawOp =
-        {op with Background = Some color}
+    let WithBackground (color: Color option) (op: DrawOp): DrawOp =
+        {op with Background = color}
 
 type OHLC = {
     Timestamp: System.DateTime

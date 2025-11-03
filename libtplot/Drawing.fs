@@ -6,7 +6,7 @@ open System;
 [<RequireQualifiedAccess>]
 module Drawing =
     // Returns a drawing with points contained within height/width
-    let Box (height: int) (width: int): DrawOp list =
+    let Box (height: int) (width: int) (color: Color option): DrawOp list =
         // Create all the cell operations and apply them in one fold
         let operations = [
             // Corners
@@ -25,20 +25,26 @@ module Drawing =
                 DrawOp.New {Row = row; Col = 0} UnicodeMarkers.BoxV
                 DrawOp.New {Row = row; Col = width - 1} UnicodeMarkers.BoxV
         ]
-        
-        operations
+
+        match color with
+        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> operations
 
     // Returns a drawing of specified height and width, with a line drawn inside the given rectangle
     // with the coordinates as specified (with "Canvas" coordinate system: y increases downwards, starting 0,0).
     // Will probably complain if you try to draw outside the canvas.
-    let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char): DrawOp list =
+    let Line (height: int) (width: int) (p0: Pixel) (p1: Pixel) (c: char) (color: Color option): DrawOp list =
         let points = Geometry.Bresenham p0 p1
-        points
-        |> List.map (fun p ->
-            DrawOp.New p c
-        )
+        let ops =
+            points
+            |> List.map (fun p ->
+                DrawOp.New p c
+            )
+        match color with
+        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops
 
-    let SparkLine (values: float[]) (width: int): DrawOp list =
+    let SparkLine (values: float[]) (width: int) (color: Color option): DrawOp list =
         let cvs = Canvas.New 1 width
         let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
 
@@ -56,25 +62,37 @@ module Drawing =
         let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
 
         // plot each char, rounding the scaledBucketReps such that they map to an index of chars
-        [0 .. buckets.Length - 1]
-        |> List.map (fun xi ->
-            let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-            DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
-        )
+        let ops = 
+            [0 .. buckets.Length - 1]
+            |> List.map (fun xi ->
+                let charsIdx = int(Math.Round(scaledBucketReps[xi]))
+                DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
+            )
+        match color with
+        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops
 
     // TODO: should have a decent text-drawing function. For now, this will do.
     // place text at the given row and col, left justified.
-    let drawTextLeft (row: int) (col: int) (txt: string): DrawOp list =
+    let drawTextLeft (row: int) (col: int) (color: Color option) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray
-        [ for charIdx in 0 .. (chars.Length - 1) do
-            DrawOp.New {Row = row; Col = col + charIdx} chars[charIdx] ]
+        let ops = 
+            [ for charIdx in 0 .. (chars.Length - 1) do
+                DrawOp.New {Row = row; Col = col + charIdx} chars[charIdx] ]
+        match color with
+        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops
     // place text at the given row and col, right justified.
-    let drawTextRight (row: int) (col: int) (txt: string): DrawOp list =
+    let drawTextRight (row: int) (col: int) (color: Color option) (txt: string): DrawOp list =
         let chars = txt |> Seq.toArray |> Array.rev
-        [ for charIdx in 0 .. (chars.Length - 1) do
-            DrawOp.New {Row = row; Col = col - charIdx} chars[charIdx] ]
+        let ops = 
+            [ for charIdx in 0 .. (chars.Length - 1) do
+                DrawOp.New {Row = row; Col = col - charIdx} chars[charIdx] ]
+        match color with
+        | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops
 
-    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): DrawOp list =
+    let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
         let yscStr = 
             match labelFmt with
             | None -> FloatFormat.FromScale ysc
@@ -91,13 +109,15 @@ module Drawing =
                 yield DrawOp.New {Row = row; Col = region.Col + region.Width} UnicodeMarkers.BoxV
 
             // Render the Y-ticks
-            yield! drawTextRight region.Row (region.Col + region.Width - 1) yscStr.Max
-            yield! drawTextRight (region.Row + region.Height) (region.Col + region.Width - 1) yscStr.Min
+            yield! drawTextRight region.Row (region.Col + region.Width - 1) None yscStr.Max
+            yield! drawTextRight (region.Row + region.Height) (region.Col + region.Width - 1) None yscStr.Min
         ]
 
-        operations
+        match color with
+        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> operations
 
-    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (labelFmt: Option<float -> string>): DrawOp list =
+    let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
         let xscStr = FloatFormat.FromScale xsc
         let xscStr = 
@@ -117,11 +137,13 @@ module Drawing =
                 yield DrawOp.New {Row = region.Row; Col = col} UnicodeMarkers.BoxH
                 
             // Tick rendering: Sticking to basic 2-tick system (like UnicodePlots)
-            yield! drawTextLeft (region.Row + 1) (region.Col + 1) xscStr.Min
-            yield! drawTextRight (region.Row + 1) (region.Col + region.Width) xscStr.Max
+            yield! drawTextLeft (region.Row + 1) (region.Col + 1) None xscStr.Min
+            yield! drawTextRight (region.Row + 1) (region.Col + region.Width) None xscStr.Max
         ]
 
-        operations
+        match color with
+        | Some _ -> operations |> List.map(fun op -> op |> DrawOp.WithForeground color)
+        | None -> operations
 
     // Pixel represents the where the candle starts from the top
     let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): DrawOp list =
@@ -166,8 +188,8 @@ module Drawing =
             // Might be worth spacing out candlestick though idk
             for idx in ftr(bodyRange[0]) .. ftr(bodyRange[1]) do
                 match candle.Close - candle.Open with
-                | x when x > 0 -> yield DrawOp.New {Col = pixel.Col; Row = pixel.Row + idx} UnicodeMarkers.BoxVHeavy
-                | x when x < 0 -> yield DrawOp.New {Col = pixel.Col; Row = pixel.Row + idx} UnicodeMarkers.BoxVHeavyTripleDash
+                | x when x > 0 -> yield DrawOp.New {Col = pixel.Col; Row = pixel.Row + idx} UnicodeMarkers.BoxVHeavy |> DrawOp.WithForeground (Some Colors.green)
+                | x when x < 0 -> yield DrawOp.New {Col = pixel.Col; Row = pixel.Row + idx} UnicodeMarkers.BoxVHeavyTripleDash |> DrawOp.WithForeground (Some Colors.red)
                 | x when x = 0 -> yield DrawOp.New {Col = pixel.Col; Row = pixel.Row + idx} UnicodeMarkers.BoxHV
                 | _ -> ()
         ]
@@ -205,7 +227,7 @@ module Drawing =
             yield! DrawCandle (height - 1) ysc {Row = 0; Col = idx} c ]
 
 
-    let DrawScatter (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (pts: (float * float) list): DrawOp list =
+    let DrawScatter (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (pts: (float * float) list): DrawOp list =
         // TODO refactor PointToPixel so that it doesn't take a dataregion? feels awkward
         let dr = { Height = height; Width = width; XScale = xsc; YScale = ysc }
 
@@ -216,4 +238,8 @@ module Drawing =
                 Geometry.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
             )
 
-        Canvas.DrawSubCells subCells Braille
+        let ops = Canvas.DrawSubCells subCells Braille
+
+        match color with
+        | Some _ -> ops |> List.map (fun op -> op |> DrawOp.WithForeground color)
+        | None -> ops

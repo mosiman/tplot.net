@@ -2,12 +2,19 @@ namespace libtplot
 
 open System;
 
+
+// TODO: series can be labelled, displayed in legend, alternate drawing characters, etc.
+// Should SeriesConfig be global to all series or should there be one config per type of series?
+type SeriesConfig = {
+    Color: Color option
+}
+
 // If we want to eventually expose this as some sort of shared library, maybe it makes sense to use
 // arrays and primitive types. But that's a later problem
 type Series =
-    | Candlestick of OHLC list
-    | Scatter of (float * float) list
-    | Line of (float * float) list
+    | Candlestick of (OHLC list * SeriesConfig option)
+    | Scatter of ((float * float) list * SeriesConfig option)
+    | Line of ((float * float) list * SeriesConfig option)
 
 type Plot = {
     Height: int
@@ -26,10 +33,10 @@ module Plot =
         dt.ToString()
 
     let withCandlesticks (candles: OHLC list) (plot: Plot) =
-        { plot with Series = plot.Series @ [ Candlestick candles ] }
+        { plot with Series = plot.Series @ [ Candlestick (candles, None)] }
 
-    let withScatter (scatter: (float * float) list) (plot: Plot) =
-        { plot with Series = plot.Series @ [ Scatter scatter ] }
+    let withScatter (scatter: (float * float) list) (color: Color option) (plot: Plot) =
+        { plot with Series = plot.Series @ [ Scatter (scatter, Some {Color = color}) ] }
 
     // Maybe move this to its own module? module Layout
     let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
@@ -78,21 +85,21 @@ module Plot =
             |> List.map(fun s ->
                 // Candlestick timestamps need to be converted to floats
                 match s with
-                | Candlestick dat -> 
+                | Candlestick (dat, config) -> 
                     {| 
                         XMax = float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
                         XMin = float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks
                         YMax = (List.maxBy (fun c -> c.High) dat).High
                         YMin = (List.minBy (fun c -> c.Low) dat).Low
                     |}
-                | Scatter dat ->
+                | Scatter (dat, config) ->
                     {| 
                         XMax = dat |> List.map(fun d -> d |> fst) |> List.max
                         XMin = dat |> List.map(fun d -> d |> fst) |> List.min
                         YMax = dat |> List.map(fun d -> d |> snd) |> List.max
                         YMin = dat |> List.map(fun d -> d |> snd) |> List.min
                     |}
-                | Line dat ->
+                | Line (dat, config) ->
                     {| 
                         XMax = dat |> List.map(fun d -> d |> fst) |> List.max
                         XMin = dat |> List.map(fun d -> d |> fst) |> List.min
@@ -121,16 +128,20 @@ module Plot =
 
         // 3. Compute DrawOps for each series to the dataregion in order
         let drawOps = [
-            yield! Drawing.DrawYAxis plotRegions.YAxis ysc ac None
-            yield! Drawing.DrawXAxis plotRegions.XAxis xsc ac None
+            yield! Drawing.DrawYAxis plotRegions.YAxis ysc ac None None
+            yield! Drawing.DrawXAxis plotRegions.XAxis xsc ac None None
             
             for s in plot.Series do
                 let dataDrawOps = 
                     match s with
                     | Candlestick cs -> 
-                        Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc cs
+                        Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc (cs |> fst)
                     | Scatter pts -> 
-                        Drawing.DrawScatter dr.Height dr.Width xsc ysc pts 
+                        let color = 
+                            match (pts |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawScatter dr.Height dr.Width xsc ysc color (pts |> fst) 
                     | _ -> []
                 yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
         ]

@@ -10,16 +10,16 @@ Console.WriteLine "----- SPARKLINE AND BLITTING DEMO -----"
 let slValues = [| 10.0; 15.0; 12.0; 20.0; 8.0; 10.0; 15.0; 12.0 |]
 let slWidth = 10
 
-let sparkLineCvs = Drawing.SparkLine slValues slWidth
+let sparkLineCvs = Drawing.SparkLine slValues slWidth (Some Colors.yellow)
 
-let border = Drawing.Box 20 80
+let border = Drawing.Box 20 80 None
 
 let sinXs = [-5. .. 0.1 .. 10.]
 let sinYs = [ for x in sinXs do Math.Sin x ]
 
 let sinplotDrawOps = 
     Plot.New 10 60
-    |> Plot.withScatter (List.zip sinXs sinYs)
+    |> Plot.withScatter (List.zip sinXs sinYs) (Some Colors.red)
     |> Plot.render
 
 let drawOps1 =
@@ -111,8 +111,8 @@ let ltcusdtATRLower = calculateATRBandUpper ltcusdtATR ltcusdt false
 let candleDrawOps = 
     Plot.New 20 80
     |> Plot.withCandlesticks ltcusdt
-    |> Plot.withScatter ltcusdtATRUpper
-    |> Plot.withScatter ltcusdtATRLower
+    |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan)
+    |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
     |> Plot.render
     |> Canvas.Paint (Canvas.New 20 80)
     |> Canvas.Render

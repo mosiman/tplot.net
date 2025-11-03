@@ -19,10 +19,10 @@ module Colors =
             match color with
             | Rgb(r, g, b) ->
                 let code = if isBackground then 48 else 38
-                sprintf "\x1b[%d;2;%d;%d;%dm" code r g b
+                $"\x1b[{code};2;{r};{g};{b}m"
         
         let fgCode = fg |> Option.map (fun c -> colorToANSI c false) |> Option.defaultValue ""
         let bgCode = bg |> Option.map (fun c -> colorToANSI c true) |> Option.defaultValue ""
         let resetCode = "\x1b[0m"
         
-        sprintf "%s%s%c%s" fgCode bgCode char resetCode
+        $"{fgCode}{bgCode}{char}{resetCode}"
