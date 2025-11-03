@@ -2,23 +2,28 @@ namespace libtplot
 
 open System;
 
-type Canvas = char[,]
+type Cell = {
+    Char: char
+    Foreground: Color option
+    Background: Color option
+}
+type Canvas = Cell[,]
 
 [<RequireQualifiedAccess>]
 module Canvas =
     let New (height: int) (width: int): Canvas =
-        Array2D.create height width ' '
+        Array2D.create height width {Char = ' '; Foreground = None; Background = None}
 
     let Paint (cvs: Canvas) (ops: DrawOp list) =
         // TODO: benchmark against mutable SetCell
-        let SetCell (p: Pixel) (c: char) (cvs: Canvas): Canvas =
+        let SetCell (op: DrawOp) (cvs: Canvas): Canvas =
             let cvs' =  Array2D.copy cvs
-            cvs'[p.Row,p.Col] <- c
+            cvs'[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
             cvs'
 
         ops
         |> List.fold (fun canvas op ->
-            SetCell op.Pixel op.Char canvas
+            SetCell op canvas
         ) cvs
 
     let TranslateDrawOps (rows: int) (cols: int) (drawOps: DrawOp list): DrawOp list =
@@ -33,7 +38,8 @@ module Canvas =
         for row in 0 .. Array2D.length1 cvs - 1 do
             Console.Write $"{row % 10}"
             for col in 0 .. Array2D.length2 cvs - 1 do
-                Console.Write $"{cvs[row,col]}"
+                let cell = cvs[row,col]
+                Console.Write (Colors.RenderANSI cell.Foreground cell.Background cell.Char)
             Console.Write "\n"
         Console.WriteLine " 01234567890123456789"
         ()

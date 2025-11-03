@@ -19,16 +19,16 @@ let DebugDrawOps (logln: string -> unit) (ops: DrawOp list) =
         ops
         |> List.fold(fun canvas op ->
             // Log warnings if pixel is outside of canvas bounds
-            let SetCell (p: Pixel) (c: char) (cvs: Canvas): Canvas =
+            let SetCell (op: DrawOp) (cvs: Canvas): Canvas =
                 let cvs' =  Array2D.copy cvs
-                cvs'[p.Row,p.Col] <- c
+                cvs'[op.Pixel.Row,op.Pixel.Col] <- {Char = op.Char; Foreground = op.Foreground; Background = op.Background}
                 cvs'
 
             if op.Pixel.Col < 0 || op.Pixel.Row < 0 then
                 logln $"[WARN] pixel {op.Pixel} is out of bounds for canvas with height {rowMax}, width {colMax}"
                 canvas
             else
-                SetCell op.Pixel op.Char canvas
+                SetCell op canvas
         ) (Canvas.New (rowMax + 1) (colMax + 1))
 
     // Write the top helper coordinates
@@ -156,7 +156,7 @@ type CanvasTests (output: ITestOutputHelper) =
         let cvs = Canvas.New 5 5
         for row in 0..4 do
             for col in 0..4 do
-                Assert.Equal(' ', cvs.[row, col])
+                Assert.Equal(' ', cvs.[row, col].Char)
 
 
 // ============================================================================
