@@ -14,6 +14,17 @@ type Color =
 
 type DrawOp = { Pixel: Pixel; Char: char; Foreground: Color option; Background: Color option}
 
+[<RequireQualifiedAccess>]
+module DrawOp =
+    let New (pixel: Pixel) (char: char): DrawOp =
+        {Pixel = pixel; Char = char; Foreground = None; Background = None}
+
+    let WithForeground (op: DrawOp) (color: Color): DrawOp =
+        {op with Foreground = Some color}
+
+    let WithBackground (op: DrawOp) (color: Color): DrawOp =
+        {op with Background = Some color}
+
 type OHLC = {
     Timestamp: System.DateTime
     Open: float
