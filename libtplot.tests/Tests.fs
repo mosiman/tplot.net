@@ -158,6 +158,129 @@ type CanvasTests (output: ITestOutputHelper) =
             for col in 0..4 do
                 Assert.Equal(' ', cvs.[row, col].Char)
 
+    [<Fact>]
+    let ``Canvas.Paint correctly paints DrawOps onto canvas`` () =
+        let cvs = Canvas.New 5 5
+        let drawOps = [
+            {Pixel = {Row = 0; Col = 0}; Char = 'X'; Foreground = None; Background = None}
+            {Pixel = {Row = 1; Col = 2}; Char = 'Y'; Foreground = Some (Rgb(255uy, 0uy, 0uy)); Background = None}
+            {Pixel = {Row = 2; Col = 4}; Char = 'Z'; Foreground = None; Background = Some (Rgb(0uy, 0uy, 255uy))}
+        ]
+        let paintedCanvas = Canvas.Paint cvs drawOps
+
+        Assert.Equal('X', paintedCanvas.[0, 0].Char)
+        Assert.Equal(None, paintedCanvas.[0, 0].Background)  // No background color for 'X'
+        Assert.Equal('Y', paintedCanvas.[1, 2].Char)
+        Assert.Equal(Some (Rgb(255uy, 0uy, 0uy)), paintedCanvas.[1, 2].Foreground)  // Red foreground for 'Y'
+        Assert.Equal('Z', paintedCanvas.[2, 4].Char)
+        Assert.Equal(Some (Rgb(0uy, 0uy, 255uy)), paintedCanvas.[2, 4].Background)  // Blue background for 'Z'
+
+    [<Fact>]
+    let ``Canvas.Paint with overlapping DrawOps uses last operation`` () =
+        let cvs = Canvas.New 3 3
+        let drawOps = [
+            {Pixel = {Row = 1; Col = 1}; Char = 'A'; Foreground = None; Background = None}
+            {Pixel = {Row = 1; Col = 1}; Char = 'B'; Foreground = None; Background = None}
+            {Pixel = {Row = 1; Col = 1}; Char = 'C'; Foreground = None; Background = None}
+        ]
+        let paintedCanvas = Canvas.Paint cvs drawOps
+
+        // The last operation should take precedence
+        Assert.Equal('C', paintedCanvas.[1, 1].Char)
+        Assert.Equal(' ', paintedCanvas.[0, 0].Char)  // Other cells should remain unchanged)
+
+    [<Fact>]
+    let ``Canvas.DrawSubCells correctly combines SubCells into single DrawOp with Braille`` () =
+        // Test with Braille resolution - multiple subcells in the same pixel should combine
+        let subCells = [
+            { Pixel = { Row = 0; Col = 0 }; SubX = 0; SubY = 0 }  // Bit 0 (top-left)
+            { Pixel = { Row = 0; Col = 0 }; SubX = 1; SubY = 0 }  // Bit 3 (top-right)
+            { Pixel = { Row = 0; Col = 0 }; SubX = 0; SubY = 1 }  // Bit 1 (middle-left)
+        ]
+        
+        let drawOps = Canvas.DrawSubCells subCells Braille
+        Assert.Equal(1, drawOps.Length)  // Should result in 1 DrawOp
+        
+        let op = drawOps.[0]
+        Assert.Equal({ Row = 0; Col = 0 }, op.Pixel)
+        
+        // According to braille bit mapping:
+        // (0,0) -> bit 0
+        // (1,0) -> bit 3 
+        // (0,1) -> bit 1
+        // So we have bits 0, 1, 3 set: 00001011 (binary) = 11 (decimal)
+        // So the character should be (0x2800 + 11) = char 0x280B = '⠋'
+        let expectedChar = char (0x2800 + 11)  // Braille pattern for bits 0, 1, 3
+        Assert.Equal(expectedChar, op.Char)
+
+    [<Fact>]
+    let ``Canvas.DrawSubCells handles multiple pixels separately`` () =
+        // Test that subcells in different pixels are handled separately
+        let subCells = [
+            { Pixel = { Row = 0; Col = 0 }; SubX = 0; SubY = 0 }  // Bit 0 in pixel (0,0)
+            { Pixel = { Row = 0; Col = 1 }; SubX = 1; SubY = 0 }  // Bit 3 in pixel (0,1)
+            { Pixel = { Row = 0; Col = 0 }; SubX = 1; SubY = 1 }  // Bit 4 in pixel (0,0) - adds to first pixel
+        ]
+        
+        let drawOps = Canvas.DrawSubCells subCells Braille
+        Assert.Equal(2, drawOps.Length)  // Should result in 2 DrawOps
+        
+        let opsMap = drawOps |> List.map (fun o -> (o.Pixel.Row, o.Pixel.Col), o) |> Map.ofList
+        
+        // First pixel should have bits 0 and 4: 00010001 (binary) = 17 decimal
+        // So the character should be (0x2800 + 17) = char 0x2811 = '⠑'
+        let pixel00 = opsMap.[(0, 0)]
+        Assert.Equal({ Row = 0; Col = 0 }, pixel00.Pixel)
+        let expectedChar00 = char (0x2800 + 17)  // Braille pattern for bits 0 and 4
+        Assert.Equal(expectedChar00, pixel00.Char)
+        
+        // Second pixel should have bit 3: 00001000 (binary) = 8 decimal
+        // So the character should be (0x2800 + 8) = char 0x2808 = '⠁'
+        let pixel01 = opsMap.[(0, 1)]
+        Assert.Equal({ Row = 0; Col = 1 }, pixel01.Pixel)
+        let expectedChar01 = char (0x2800 + 8)  // Braille pattern for bit 3
+        Assert.Equal(expectedChar01, pixel01.Char)
+
+    [<Fact>]
+    let ``Canvas.TranslateDrawOps correctly offsets DrawOps by specified rows and columns`` () =
+        let originalOps = [
+            {Pixel = {Row = 0; Col = 0}; Char = 'A'; Foreground = None; Background = None}
+            {Pixel = {Row = 1; Col = 2}; Char = 'B'; Foreground = Some (Rgb(255uy, 0uy, 0uy)); Background = None}
+            {Pixel = {Row = 5; Col = 3}; Char = 'C'; Foreground = None; Background = Some (Rgb(0uy, 0uy, 255uy))}
+        ]
+        
+        let translatedOps = Canvas.TranslateDrawOps 3 4 originalOps  // Add 3 to rows, 4 to cols
+        
+        Assert.Equal(3, translatedOps.Length)
+        
+        let opA = translatedOps.[0]
+        Assert.Equal({Row = 3; Col = 4}, opA.Pixel)  // (0+3, 0+4)
+        Assert.Equal('A', opA.Char)
+        
+        let opB = translatedOps.[1]
+        Assert.Equal({Row = 4; Col = 6}, opB.Pixel)  // (1+3, 2+4)
+        Assert.Equal('B', opB.Char)
+        Assert.Equal(Some (Rgb(255uy, 0uy, 0uy)), opB.Foreground)
+        
+        let opC = translatedOps.[2]
+        Assert.Equal({Row = 8; Col = 7}, opC.Pixel)  // (5+3, 3+4)
+        Assert.Equal('C', opC.Char)
+        Assert.Equal(Some (Rgb(0uy, 0uy, 255uy)), opC.Background)
+
+    [<Fact>]
+    let ``Canvas.TranslateDrawOps with negative offset works correctly`` () =
+        let originalOps = [
+            {Pixel = {Row = 5; Col = 5}; Char = 'X'; Foreground = None; Background = None}
+        ]
+        
+        let translatedOps = Canvas.TranslateDrawOps -2 -3 originalOps  // Subtract 2 from rows, 3 from cols
+        
+        Assert.Equal(1, translatedOps.Length)
+        
+        let op = translatedOps.[0]
+        Assert.Equal({Row = 3; Col = 2}, op.Pixel)  // (5-2, 5-3)
+        Assert.Equal('X', op.Char)
+
 
 // ============================================================================
 // Geometry.ScalePointToPlot Tests
