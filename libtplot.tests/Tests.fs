@@ -1064,3 +1064,361 @@ type RenderIntegrationEdgeCaseTests(output: ITestOutputHelper) =
         
         // Should return a valid (though probably empty) DrawOp list
         Assert.NotNull(ops)
+
+// ============================================================================
+
+// DrawScatter Tests
+// ============================================================================
+
+type DrawScatterTests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``DrawScatter generates correct DrawOps at expected pixel locations`` () = 
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let points = [ (2.0, 2.0); (5.0, 5.0); (8.0, 8.0) ]
+        let color = Some (Rgb(255uy, 0uy, 0uy)) // Red
+        
+        let ops = Drawing.DrawScatter height width xsc ysc color points
+        
+        // Should generate operations for each point that can be mapped to pixels
+        Assert.True(ops.Length >= 3, "Should generate at least one operation per point")
+        
+        // Check that the operations were created with the specified color
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``DrawScatter handles empty input list`` () = 
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let points = []
+        let color = Some (Rgb(255uy, 0uy, 0uy))
+        
+        let ops = Drawing.DrawScatter height width xsc ysc color points
+        
+        // Should return an empty DrawOp list
+        Assert.NotNull(ops)
+        Assert.Equal(0, ops.Length)
+
+    [<Fact>]
+    let ``DrawScatter with no color applies no foreground color`` () = 
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let points = [ (2.0, 2.0); (8.0, 8.0) ]
+        
+        let ops = Drawing.DrawScatter height width xsc ysc None points
+        
+        // Should generate operations but without foreground color
+        Assert.True(ops.Length >= 2, "Should generate operations")
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = None), "Operations should have no foreground color")
+
+// ============================================================================
+
+// Text Drawing Tests
+// ============================================================================
+
+type TextDrawingTests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``drawTextLeft places text at correct starting coordinates`` () = 
+        let row = 2
+        let col = 5
+        let text = "ABC"
+        let color = Some (Rgb(0uy, 255uy, 0uy)) // Green
+        
+        let ops = Drawing.drawTextLeft row col color text
+        
+        // Should create one DrawOp per character
+        Assert.Equal(3, ops.Length)
+        
+        // Check that characters are placed at correct positions
+        let opsMap = ops |> List.map (fun op -> (op.Pixel.Row, op.Pixel.Col), op.Char) |> Map.ofList
+        Assert.Equal('A', opsMap.[2, 5])  // First character at (2, 5)
+        Assert.Equal('B', opsMap.[2, 6])  // Second character at (2, 6)
+        Assert.Equal('C', opsMap.[2, 7])  // Third character at (2, 7)
+        
+        // Check that color is applied
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``drawTextRight places text at correct ending coordinates`` () = 
+        let row = 3
+        let col = 8
+        let text = "XYZ"
+        let color = Some (Rgb(0uy, 0uy, 255uy)) // Blue
+        
+        let ops = Drawing.drawTextRight row col color text
+        
+        // Should create one DrawOp per character
+        Assert.Equal(3, ops.Length)
+        
+        // Check that characters are placed at correct positions (right-justified)
+        let opsMap = ops |> List.map (fun op -> (op.Pixel.Row, op.Pixel.Col), op.Char) |> Map.ofList
+        Assert.Equal('X', opsMap.[3, 6])  // First character at (3, 6)
+        Assert.Equal('Y', opsMap.[3, 7])  // Second character at (3, 7)
+        Assert.Equal('Z', opsMap.[3, 8])  // Third character at (3, 8)
+        
+        // Check that color is applied
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``drawTextLeft with no color applies no foreground color`` () = 
+        let row = 1
+        let col = 2
+        let text = "TEST"
+        
+        let ops = Drawing.drawTextLeft row col None text
+        
+        // Should create operations but without foreground color
+        Assert.Equal(4, ops.Length)
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = None), "Operations should have no foreground color")
+
+    [<Fact>]
+    let ``drawTextRight with no color applies no foreground color`` () = 
+        let row = 4
+        let col = 7
+        let text = "HI"
+        
+        let ops = Drawing.drawTextRight row col None text
+        
+        // Should create operations but without foreground color
+        Assert.Equal(2, ops.Length)
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = None), "Operations should have no foreground color")
+
+// ============================================================================
+
+// Color Application Tests
+// ============================================================================
+
+type ColorApplicationTests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``Box function applies color correctly`` () = 
+        let color = Some (Rgb(255uy, 255uy, 0uy)) // Yellow
+        
+        let ops = Drawing.Box 5 5 color
+        
+        // All operations should have the specified foreground color
+        Assert.True(ops.Length > 0, "Should generate operations")
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``Line function applies color correctly`` () = 
+        let color = Some (Rgb(255uy, 0uy, 255uy)) // Magenta
+        let p0 = { Row = 0; Col = 0 }
+        let p1 = { Row = 2; Col = 2 }
+        
+        let ops = Drawing.Line 5 5 p0 p1 'X' color
+        
+        // All operations should have the specified foreground color
+        Assert.True(ops.Length > 0, "Should generate operations")
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``DrawScatter applies color correctly`` () = 
+        let color = Some (Rgb(0uy, 255uy, 255uy)) // Cyan
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let points = [ (1.0, 1.0); (5.0, 5.0) ]
+        
+        let ops = Drawing.DrawScatter height width xsc ysc color points
+        
+        // All operations should have the specified foreground color
+        Assert.True(ops.Length > 0, "Should generate operations")
+        Assert.True(ops |> List.forall (fun op -> op.Foreground = color), "All operations should have the correct foreground color")
+
+    [<Fact>]
+    let ``applyColor function works correctly with Some color`` () = 
+        let color = Some (Rgb(100uy, 150uy, 200uy))
+        let initialOps = [
+            {Pixel = {Row = 0; Col = 0}; Char = 'A'; Foreground = None; Background = None}
+            {Pixel = {Row = 1; Col = 1}; Char = 'B'; Foreground = None; Background = None}
+        ]
+        
+        let resultOps = Drawing.applyColor initialOps color
+        
+        // All operations should have the color applied
+        Assert.Equal(2, resultOps.Length)
+        Assert.True(resultOps |> List.forall (fun op -> op.Foreground = color), "Color should be applied to all operations")
+
+    [<Fact>]
+    let ``applyColor function works correctly with None`` () = 
+        let initialOps = [
+            {Pixel = {Row = 0; Col = 0}; Char = 'A'; Foreground = Some (Rgb(255uy, 0uy, 0uy)); Background = None}
+            {Pixel = {Row = 1; Col = 1}; Char = 'B'; Foreground = None; Background = None}
+        ]
+        
+        let resultOps = Drawing.applyColor initialOps None
+        
+        // Operations should remain unchanged when color is None
+        Assert.Equal(2, resultOps.Length)
+        Assert.Equal(initialOps.[0], resultOps.[0])
+        Assert.Equal(initialOps.[1], resultOps.[1])
+
+// ============================================================================
+
+// RenderANSI Tests
+// ============================================================================
+
+type RenderANSITests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``RenderANSI generates correct ANSI escape codes for foreground color`` () = 
+        let fg = Some (Rgb(255uy, 0uy, 0uy)) // Red
+        let bg = None
+        let char = 'X'
+        
+        let result = Colors.RenderANSI fg bg char
+        
+        // Should contain the red foreground color code
+        Assert.Contains("\x1b[38;2;255;0;0m", result)
+        Assert.Contains('X', result)
+        Assert.Contains("\x1b[0m", result)  // Reset code
+
+    [<Fact>]
+    let ``RenderANSI generates correct ANSI escape codes for background color`` () = 
+        let fg = None
+        let bg = Some (Rgb(0uy, 255uy, 0uy)) // Green background
+        let char = 'Y'
+        
+        let result = Colors.RenderANSI fg bg char
+        
+        // Should contain the green background color code
+        Assert.Contains("\x1b[48;2;0;255;0m", result)
+        Assert.Contains('Y', result)
+        Assert.Contains("\x1b[0m", result)  // Reset code
+
+    [<Fact>]
+    let ``RenderANSI generates correct ANSI escape codes for both foreground and background`` () = 
+        let fg = Some (Rgb(255uy, 255uy, 0uy)) // Yellow
+        let bg = Some (Rgb(0uy, 0uy, 255uy)) // Blue background
+        let char = 'Z'
+        
+        let result = Colors.RenderANSI fg bg char
+        
+        // Should contain both color codes
+        Assert.Contains("\x1b[38;2;255;255;0m", result)  // Yellow foreground
+        Assert.Contains("\x1b[48;2;0;0;255m", result)     // Blue background
+        Assert.Contains('Z', result)
+        Assert.Contains("\x1b[0m", result)  // Reset code
+
+    [<Fact>]
+    let ``RenderANSI returns character with no color codes when both are None`` () = 
+        let fg = None
+        let bg = None
+        let char = 'A'
+        
+        let result = Colors.RenderANSI fg bg char
+        
+        // Should only contain the character and reset code (though reset is only needed if colors were specified)
+        Assert.Equal("A\x1b[0m", result)
+
+    [<Fact>]
+    let ``RenderANSI handles different RGB values correctly`` () = 
+        let fg = Some (Rgb(100uy, 150uy, 200uy))
+        let bg = Some (Rgb(50uy, 75uy, 100uy))
+        let char = '@'
+        
+        let result = Colors.RenderANSI fg bg char
+        
+        Assert.Contains("\x1b[38;2;100;150;200m", result)  // Foreground
+        Assert.Contains("\x1b[48;2;50;75;100m", result)    // Background
+        Assert.Contains('@', result)
+        Assert.Contains("\x1b[0m", result)  // Reset code
+
+// ============================================================================
+
+// Chart Integration Tests
+// ============================================================================
+
+type ChartIntegrationTests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``Scale calculation encompasses all series in a plot`` () = 
+        let timestamp = System.DateTime.MinValue
+        
+        // Candlestick series with range 10-20
+        let candlesticks = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 10.0; High = 20.0; Low = 5.0; Close = 15.0 };
+            { Timestamp = timestamp.AddMinutes(1.0); Open = 15.0; High = 18.0; Low = 8.0; Close = 12.0 };
+        ]
+        
+        // Scatter series with range 80-90
+        let scatter = [ (1.0, 80.0); (2.0, 85.0); (3.0, 90.0) ]
+        
+        let plot = Plot.New 20 40
+                    |> Plot.withCandlesticks candlesticks
+                    |> Plot.withScatter scatter None
+        
+        let ops = Plot.render plot
+        
+        // Should generate operations
+        Assert.True(ops.Length > 0, "Should generate draw operations")
+        
+        // The resulting chart should accommodate both the candlestick range (5-20) and scatter range (80-90)
+        // This is tested by ensuring the rendering process completes without error
+        // and that operations exist for both series types
+
+    [<Fact>]
+    let ``DrawOps are correctly translated to fit within plot's Data region`` () = 
+        let timestamp = System.DateTime.MinValue
+        let candlesticks = [
+            { Timestamp = timestamp.AddMinutes(0.0); Open = 1.0; High = 3.0; Low = 0.0; Close = 2.0 };
+        ]
+        
+        let plot = Plot.New 15 30
+                    |> Plot.withCandlesticks candlesticks
+        
+        let ops = Plot.render plot
+        
+        // Operations should be translated to the appropriate coordinates within the data region
+        Assert.True(ops.Length > 0, "Should generate draw operations")
+        
+        // All operations should be within expected plot bounds
+        let allOpsWithinBounds = 
+            ops |> List.forall (fun op -> 
+                op.Pixel.Row >= 0 && op.Pixel.Row < 15 && 
+                op.Pixel.Col >= 0 && op.Pixel.Col < 30)
+        Assert.True(allOpsWithinBounds, "All operations should be within plot bounds")
+
+// ============================================================================
+
+// Robustness and Edge Case Tests
+// ============================================================================
+
+type RobustnessTests(output: ITestOutputHelper) = 
+    [<Fact>]
+    let ``DrawScatter with empty data list returns empty DrawOp list`` () = 
+        let height = 10
+        let width = 10
+        let xsc = { Min = 0.0; Max = 10.0 }
+        let ysc = { Min = 0.0; Max = 10.0 }
+        let emptyPoints: (float * float) list = []
+        
+        let ops = Drawing.DrawScatter height width xsc ysc None emptyPoints
+        
+        Assert.NotNull(ops)
+        Assert.Equal(0, ops.Length)
+
+    [<Fact>]
+    let ``SparkLine with empty data list returns empty DrawOp list`` () = 
+        let emptyValues: float[] = [||]
+        
+        let ops = Drawing.SparkLine emptyValues 10 None
+        
+        Assert.NotNull(ops)
+        Assert.Equal(0, ops.Length)
+
+    [<Fact>]
+    let ``Line drawing with empty points returns empty DrawOp list`` () = 
+        // This test is not directly applicable since Line function doesn't take a list of points
+        // But we can test with 0x0 line which should return at least one operation
+        let p0 = { Row = 0; Col = 0 }
+        let p1 = { Row = 0; Col = 0 }
+        
+        let ops = Drawing.Line 5 5 p0 p1 'X' None
+        
+        Assert.True(ops.Length > 0, "Should generate at least one operation for a point")

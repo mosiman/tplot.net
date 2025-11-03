@@ -52,30 +52,33 @@ module Drawing =
         applyColor operations color
 
     let SparkLine (values: float[]) (width: int) (color: Color option): DrawOp list =
-        let cvs = Canvas.New 1 width
-        let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
+        match values with
+        | [||] -> []
+        | _ ->
+            let cvs = Canvas.New 1 width
+            let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
 
-        // First, bucket values into width buckets
-        // If width > values.Length then there are only values.Length buckets
-        let buckets = List.splitInto width (List.ofArray values)
+            // First, bucket values into width buckets
+            // If width > values.Length then there are only values.Length buckets
+            let buckets = List.splitInto width (List.ofArray values)
 
-        // For now, assume we can use the average of each to represent each bucket
-        let bucketRepresentatives = List.map (fun vals -> List.average vals) buckets
+            // For now, assume we can use the average of each to represent each bucket
+            let bucketRepresentatives = List.map (fun vals -> List.average vals) buckets
 
-        let bucketMax = List.max bucketRepresentatives
-        let bucketMin = List.min bucketRepresentatives
+            let bucketMax = List.max bucketRepresentatives
+            let bucketMin = List.min bucketRepresentatives
 
-        // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7 (corresponding to indexes in chars)
-        let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
+            // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7 (corresponding to indexes in chars)
+            let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
 
-        // plot each char, rounding the scaledBucketReps such that they map to an index of chars
-        let operations = 
-            [0 .. buckets.Length - 1]
-            |> List.map (fun xi ->
-                let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-                DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
-            )
-        applyColor operations color
+            // plot each char, rounding the scaledBucketReps such that they map to an index of chars
+            let operations = 
+                [0 .. buckets.Length - 1]
+                |> List.map (fun xi ->
+                    let charsIdx = int(Math.Round(scaledBucketReps[xi]))
+                    DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
+                )
+            applyColor operations color
 
     // TODO: should have a decent text-drawing function. For now, this will do.
     // place text at the given row and col, left justified.
