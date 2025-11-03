@@ -35,16 +35,14 @@ module Canvas =
             { op with Pixel = translatedPixel }
         )
 
-    let Render (cvs: Canvas) =
-        Console.WriteLine " 01234567890123456789"
+    let RenderAnsi (cvs: Canvas): string =
+        let sb = new Text.StringBuilder() // TODO: get upper bound of sb characters using cvs dimensions + assuming fg/bg/reset for each char
         for row in 0 .. Array2D.length1 cvs - 1 do
-            Console.Write $"{row % 10}"
             for col in 0 .. Array2D.length2 cvs - 1 do
                 let cell = cvs[row,col]
-                Console.Write (Colors.RenderANSI cell.Foreground cell.Background cell.Char)
-            Console.Write "\n"
-        Console.WriteLine " 01234567890123456789"
-        ()
+                sb.Append (Colors.RenderANSI cell.Foreground cell.Background cell.Char) |> ignore
+            sb.Append "\n" |> ignore
+        sb.ToString()
 
     let DrawSubCells (cs: SubCell list) (res: Resolution): DrawOp list =
         // Tricky part here is that we need to group the subcells by cell, and then use some
