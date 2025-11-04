@@ -115,8 +115,6 @@ module Drawing =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
         let xscStr = ac.TickFormatter xsc
 
-        Console.WriteLine $"Drawing XAxis: xscStrMin {xscStr.Min}; xscStrMax {xscStr.Max}; maxchars {xscStr.MaxChars}"
-
         let operations: DrawOp list = [
             // Render corner
             yield DrawOp.New {Row = region.Row; Col = region.Col} UnicodeMarkers.BoxCornerBL
@@ -129,9 +127,6 @@ module Drawing =
             yield! drawTextLeft (region.Row + 1) (region.Col + 1) None xscStr.Min
             yield! drawTextRight (region.Row + 1) (region.Col + region.Width) None xscStr.Max
         ]
-
-        for op in operations do
-            Console.WriteLine $"XAxis Draw Op: {op}"
 
         applyColor operations color
 

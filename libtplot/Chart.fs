@@ -18,17 +18,18 @@ type Series =
     | ColumnHighlight of (float list * SeriesConfig option)
 
 type Plot = {
-    Height: int
-    Width: int
     Series: Series list
     XAxis: AxisConfig
     YAxis: AxisConfig
 }
 
 module Plot =
-    let New (height: int) (width: int) =
+    // let New (height: int) (width: int) =
+    //     let defaultAxisConfig = { Show = true; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
+    //     { Height = height; Width = width; Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
+    let New () =
         let defaultAxisConfig = { Show = true; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
-        { Height = height; Width = width; Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
+        { Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
 
     let tickToString (tickFloat: float) =
         // ticks is originally int64
@@ -88,7 +89,7 @@ module Plot =
             Data = dataRegion
         }
 
-    let render (plot: Plot): DrawOp list =
+    let render (height: int) (width: int) (plot: Plot): DrawOp list =
         // 1. Compute scaleConfigs over all series
         let allXY = 
             plot.Series
@@ -139,10 +140,8 @@ module Plot =
         // TODO if the axis size doesn't give some minimum amount of space for the data region,
         // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
         // then display a box with the error? similar to when btop is sized too small
-        let plotRegions = CalculatePlotLayout plot.Height plot.Width xsc ysc
+        let plotRegions = CalculatePlotLayout height width xsc ysc
         let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
-
-        Console.WriteLine $"[Plot.render] plot.XAxis.AxisType {plot.XAxis.AxisType}"
 
         // 3. Compute DrawOps for each series to the dataregion in order
         let drawOps = [
@@ -173,3 +172,37 @@ module Plot =
         ]
 
         drawOps
+
+    let Render (plot: Plot) (plotRegions: PlotRegion) (xsc: ScaleConfig) (ysc: ScaleConfig): DrawOp list =
+        let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
+
+        // 3. Compute DrawOps for each series to the dataregion in order
+        let drawOps = [
+            yield! Drawing.DrawYAxis plotRegions.YAxis ysc plot.YAxis None None
+            yield! Drawing.DrawXAxis plotRegions.XAxis xsc plot.XAxis None None
+            
+            for s in plot.Series do
+                let dataDrawOps = 
+                    match s with
+                    | Candlestick cs -> 
+                        Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc (cs |> fst)
+                    | Scatter pts -> 
+                        let color = 
+                            match (pts |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawScatter dr.Height dr.Width xsc ysc color (pts |> fst) 
+                    | ColumnHighlight s ->
+                        let color =
+                            match (s |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+
+                        let xs = s |> fst
+                        Drawing.DrawHighlightColumns dr.Height dr.Width xsc ysc color xs
+                    | _ -> []
+                yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
+        ]
+
+        drawOps
+

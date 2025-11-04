@@ -15,6 +15,7 @@
     <Compile Include="Geometry.fs" />
     <Compile Include="Drawing.fs" />
     <Compile Include="Chart.fs" />
+    <Compile Include="Layout.fs" />
   </ItemGroup>
 
 </Project>

@@ -18,9 +18,9 @@ let sinXs = [-5. .. 0.1 .. 10.]
 let sinYs = [ for x in sinXs do Math.Sin x ]
 
 let sinplotDrawOps = 
-    Plot.New 10 60
+    Plot.New ()
     |> Plot.withScatter (List.zip sinXs sinYs) (Some Colors.red)
-    |> Plot.render
+    |> Plot.render 10 60
 
 let drawOps1 =
     [
@@ -114,14 +114,22 @@ let highlightColorGreen = Rgb (69uy,92uy,45uy)
 let highlightColorRed = Rgb (122uy,47uy,65uy)
 
 let candleDrawOps = 
-    Plot.New 20 80
+    Plot.New()
     |> Plot.asTimeSeries
     |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan)
     |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
     |> Plot.withCandlesticks ltcusdt
     |> Plot.withColumnHighlight (randomCols 5) (Some highlightColorGreen)
     |> Plot.withColumnHighlight (randomCols 3) (Some highlightColorRed)
-    |> Plot.render
+    |> Plot.render 20 80
     |> Canvas.Paint (Canvas.New 20 80)
     |> Canvas.RenderAnsi
     |> Console.WriteLine
+
+let layout = Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
+
+Layout.Render 20 80 layout
+|> Canvas.Paint (Canvas.New 20 80)
+|> Canvas.RenderAnsi
+|> Console.WriteLine
+
