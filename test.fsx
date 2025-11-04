@@ -36,7 +36,7 @@ Canvas.Paint (Canvas.New 20 80) drawOps1
 // Try rendering some candles
 let ltcusdt = 
     CsvFile.Load(__SOURCE_DIRECTORY__ + "/data/ltcusdt_15m_20230101_20230430.csv").Rows
-    |> Seq.take 300
+    |> Seq.take 200
     |> Seq.map(fun r ->
         {
             Timestamp = r.["timestamp"].AsDateTime()
@@ -115,9 +115,10 @@ let highlightColorRed = Rgb (122uy,47uy,65uy)
 
 let candleDrawOps = 
     Plot.New 20 80
-    |> Plot.withCandlesticks ltcusdt
+    |> Plot.asTimeSeries
     |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan)
     |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
+    |> Plot.withCandlesticks ltcusdt
     |> Plot.withColumnHighlight (randomCols 5) (Some highlightColorGreen)
     |> Plot.withColumnHighlight (randomCols 3) (Some highlightColorRed)
     |> Plot.render

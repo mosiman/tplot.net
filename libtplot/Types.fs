@@ -53,9 +53,14 @@ type ScaleConfig = {
     Max: float
 }
 
+type AxisType =
+    | Numeric
+    | Time
+
 type AxisConfig = {
     Show: bool
-    // Ticks: TickConfig
+    AxisType: AxisType
+    TickFormatter: ScaleConfig -> {| Min: string; Max: string ; MaxChars: int |}
     // down the line, maybe axis title or break or something
 }
 

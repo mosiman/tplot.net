@@ -21,17 +21,23 @@ type Plot = {
     Height: int
     Width: int
     Series: Series list
+    XAxis: AxisConfig
+    YAxis: AxisConfig
 }
 
 module Plot =
     let New (height: int) (width: int) =
-        { Height = height; Width = width; Series = [] }
+        let defaultAxisConfig = { Show = true; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
+        { Height = height; Width = width; Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
 
     let tickToString (tickFloat: float) =
         // ticks is originally int64
         let tickInt = int64 tickFloat
         let dt = DateTime tickInt
         dt.ToString()
+
+    let asTimeSeries (plot: Plot) =
+        { plot with XAxis = {Show = true; AxisType = Time; TickFormatter = FloatFormat.FromScaleTime} }
 
     let withCandlesticks (candles: OHLC list) (plot: Plot) =
         { plot with Series = plot.Series @ [ Candlestick (candles, None)] }
@@ -44,8 +50,8 @@ module Plot =
 
     // Maybe move this to its own module? module Layout
     let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
-        let yscStr = FloatFormat.FromScale ysc
-        let xscStr = FloatFormat.FromScale xsc
+        let yscStr = FloatFormat.FromScaleFloat ysc
+        let xscStr = FloatFormat.FromScaleFloat xsc
 
         let yAxisWidth = yscStr.MaxChars + 1 // space for tick label + axis itself
         let xAxisHeight = 2 // Assume that x-axis labels are single-line, + axis itself
@@ -134,13 +140,14 @@ module Plot =
         // (either larger than height/width scatter or doesn't leave at least 10x10 or something)
         // then display a box with the error? similar to when btop is sized too small
         let plotRegions = CalculatePlotLayout plot.Height plot.Width xsc ysc
-        let ac: AxisConfig = { Show = true }
         let dr: DataRegion = { Height = plotRegions.Data.Height; Width = plotRegions.Data.Width; XScale = xsc; YScale = ysc }
+
+        Console.WriteLine $"[Plot.render] plot.XAxis.AxisType {plot.XAxis.AxisType}"
 
         // 3. Compute DrawOps for each series to the dataregion in order
         let drawOps = [
-            yield! Drawing.DrawYAxis plotRegions.YAxis ysc ac None None
-            yield! Drawing.DrawXAxis plotRegions.XAxis xsc ac None None
+            yield! Drawing.DrawYAxis plotRegions.YAxis ysc plot.YAxis None None
+            yield! Drawing.DrawXAxis plotRegions.XAxis xsc plot.XAxis None None
             
             for s in plot.Series do
                 let dataDrawOps = 

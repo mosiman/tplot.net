@@ -9,7 +9,7 @@
     <Compile Include="Types.fs" />
     <Compile Include="Colors.fs" />
     <Compile Include="UnicodeMarkers.fs" />
-    <Compile Include="FloatFormat.fs" />
+    <Compile Include="TickFormatters.fs" />
     <Compile Include="Resolution.fs" />
     <Compile Include="Canvas.fs" />
     <Compile Include="Geometry.fs" />

@@ -97,15 +97,7 @@ module Drawing =
         applyColor operations color
 
     let DrawYAxis (region: Region) (ysc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
-        let yscStr = 
-            match labelFmt with
-            | None -> FloatFormat.FromScale ysc
-            | Some f -> 
-                let max = f ysc.Max
-                let min = f ysc.Min
-                let maxChars = [max; min] |> List.map (fun s -> s.Length) |> List.max
-                {| Max = max; Min = min; MaxChars = maxChars |}
-
+        let yscStr = ac.TickFormatter ysc
 
         let operations: DrawOp list = [
             // Render the Y-axis
@@ -121,15 +113,10 @@ module Drawing =
 
     let DrawXAxis (region: Region) (xsc: ScaleConfig) (ac: AxisConfig) (color: Color option) (labelFmt: Option<float -> string>): DrawOp list =
         // note that the x-axis drawing includes the corner where the x and y axis intersect
-        let xscStr = FloatFormat.FromScale xsc
-        let xscStr = 
-            match labelFmt with
-            | None -> FloatFormat.FromScale xsc
-            | Some f -> 
-                let max = f xsc.Max
-                let min = f xsc.Min
-                let maxChars = [max; min] |> List.map (fun s -> s.Length) |> List.max
-                {| Max = max; Min = min; MaxChars = maxChars |}
+        let xscStr = ac.TickFormatter xsc
+
+        Console.WriteLine $"Drawing XAxis: xscStrMin {xscStr.Min}; xscStrMax {xscStr.Max}; maxchars {xscStr.MaxChars}"
+
         let operations: DrawOp list = [
             // Render corner
             yield DrawOp.New {Row = region.Row; Col = region.Col} UnicodeMarkers.BoxCornerBL
@@ -142,6 +129,9 @@ module Drawing =
             yield! drawTextLeft (region.Row + 1) (region.Col + 1) None xscStr.Min
             yield! drawTextRight (region.Row + 1) (region.Col + region.Width) None xscStr.Max
         ]
+
+        for op in operations do
+            Console.WriteLine $"XAxis Draw Op: {op}"
 
         applyColor operations color
 

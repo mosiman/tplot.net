@@ -664,32 +664,32 @@ type PlotLayoutTests(output: ITestOutputHelper) =
 // ============================================================================
 type FloatFormatTests(output: ITestOutputHelper) =
     [<Fact>]
-    let ``FromScale with a simple integer range`` () =
+    let ``FromScaleFloat with a simple integer range`` () =
         let scale = { Min = 10.0; Max = 99.0 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         Assert.Equal("10", format.Min)
         Assert.Equal("99", format.Max)
 
     [<Fact>]
-    let ``FromScale selects sufficient precision for close numbers`` () =
+    let ``FromScaleFloat selects sufficient precision for close numbers`` () =
         let scale = { Min = 10.123; Max = 10.124 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         Assert.Equal("10.123", format.Min)
         Assert.Equal("10.124", format.Max)
         Assert.NotEqual<string>(format.Min, format.Max)
 
     [<Fact>]
-    let ``FromScale handles a zero range`` () =
+    let ``FromScaleFloat handles a zero range`` () =
         let scale = { Min = 10.0; Max = 10.0 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         // If numbers are equal, we will end up hitting maxPrecision
         Assert.Equal("10.0000000000000000", format.Min)
         Assert.Equal("10.0000000000000000", format.Max)
 
     [<Fact>]
-    let ``FromScale handles ranges that cross zero`` () =
+    let ``FromScaleFloat handles ranges that cross zero`` () =
         let scale = { Min = -10.5; Max = 10.5 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         Assert.Equal("-10", format.Min)
         Assert.Equal("10", format.Max)
 
@@ -701,7 +701,7 @@ type DrawingAxisTests(output: ITestOutputHelper) =
     let ``DrawXAxis places labels at correct positions`` () =
         let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
         let xsc = { Min = 0.0; Max = 100.0 }
-        let ac = { Show = true } // Assuming AxisConfig has a 'Show' field
+        let ac = { Show = true ; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
         let ops = Drawing.DrawXAxis region xsc ac None None
 
         DebugDrawOps output.WriteLine ops
@@ -719,7 +719,7 @@ type DrawingAxisTests(output: ITestOutputHelper) =
     let ``DrawYAxis places labels at correct positions`` () =
         let region = { Row = 0; Col = 0; Height = 4; Width = 20 }
         let ysc = { Min = 0.0; Max = 100.0 }
-        let ac = { Show = true }
+        let ac = { Show = true ; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
         let ops = Drawing.DrawYAxis region ysc ac None None
 
         // Assert that the last '0' from '0' is at (region.Row + region.Height, region.Col + region.Width - 1)
@@ -988,7 +988,7 @@ type FloatFormatPrecisionTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Numbers with many trailing zeros`` () =
         let scale = { Min = 1.000000; Max = 5.000000 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         
         // Should format properly without excessive trailing zeros
         Assert.Equal("1", format.Min)
@@ -998,7 +998,7 @@ type FloatFormatPrecisionTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Very small numbers with different magnitudes`` () =
         let scale = { Min = 0.001; Max = 0.002 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         
         // Should provide sufficient precision
         Assert.Equal("0.001", format.Min)
@@ -1008,7 +1008,7 @@ type FloatFormatPrecisionTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Numbers at precision boundaries`` () =
         let scale = { Min = 1.999999999; Max = 2.000000001 }
-        let format = FloatFormat.FromScale scale
+        let format = FloatFormat.FromScaleFloat scale
         
         // Should distinguish between these very close numbers
         Assert.NotEqual<string>(format.Min, format.Max)

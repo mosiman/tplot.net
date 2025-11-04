@@ -37,7 +37,31 @@ module FloatFormat =
 
         findMinPrecision 1 maxPrecision
 
-    let FromScale (sc: ScaleConfig) =
+    let FromScaleTime (sc: ScaleConfig) =
+        // Uses different formats depending on the span
+        let tspan = TimeSpan.FromMicroseconds (int64 (sc.Max - sc.Min))
+
+        let fmt(tick: float) = 
+            match tspan with
+            | s when s < TimeSpan.FromDays 1 ->
+                System.DateTime(int64 tick).ToString "HH:mm"
+            | s when s < TimeSpan.FromDays 7 ->
+                System.DateTime(int64 tick).ToString "ddd HH:mm"
+            | s when s < TimeSpan.FromDays 365 ->
+                System.DateTime(int64 tick).ToString "MMM dd"
+            | s when s >= TimeSpan.FromDays 365 ->
+                System.DateTime(int64 tick).ToString "yyyy-MM-dd"
+            | _ ->
+                System.DateTime(int64 tick).ToString()
+
+        let minStr = fmt sc.Min
+        let maxStr = fmt sc.Max
+        let maxChars = [minStr; maxStr] |> List.map(fun s -> s.Length) |> List.max
+
+        {| Min = minStr; Max = maxStr; MaxChars = maxChars |}
+        
+
+    let FromScaleFloat (sc: ScaleConfig) =
         let sciPrecThreshold = 6 // if prec > sciPrecThreshold, switch to scientific rep.
         let maxPrecision = 16
 
