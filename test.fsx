@@ -109,6 +109,13 @@ let calculateATRBandUpper (atr: (float * float) list) (bars: OHLC list) (upper: 
 let ltcusdtATRUpper = calculateATRBandUpper ltcusdtATR ltcusdt true
 let ltcusdtATRLower = calculateATRBandUpper ltcusdtATR ltcusdt false
 
+// Different y-axis widths
+let ltcusdtATRUpperBIG = 
+    calculateATRBandUpper ltcusdtATR ltcusdt true
+    |> List.map (fun (x,y) ->
+        x, y * 100.0
+    )
+
 let randomCols(n: int) = ltcusdt |> List.sortBy(fun _ -> Random().Next()) |> List.map(fun c -> float c.Timestamp.Ticks) |> List.take n
 let highlightColorGreen = Rgb (69uy,92uy,45uy)
 let highlightColorRed = Rgb (122uy,47uy,65uy)
@@ -129,12 +136,13 @@ let candleDrawOps =
 Layout.VStack {|
         Plots = [
             Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
-            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan))
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withScatter ltcusdtATRUpperBIG (Some Colors.cyan))
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
         ]
-        Weights = [0.7; 0.3]
+        Weights = [0.5; 0.25; 0.25]
         ShareXAxis = true
 |}
-|> Layout.Render 20 80
-|> Canvas.Paint (Canvas.New 20 80)
+|> Layout.Render 40 120
+|> Canvas.Paint (Canvas.New 40 120)
 |> Canvas.RenderAnsi
 |> Console.WriteLine
