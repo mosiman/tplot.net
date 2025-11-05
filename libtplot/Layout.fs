@@ -7,6 +7,12 @@ type Layout =
     | VStack of {| Plots: Layout list; Weights: float list; ShareXAxis: bool |}
 
 module Layout =
+    type AnnotatedLayout<'a> = {
+        Node: Layout
+        Annotation: 'a
+        Children: AnnotatedLayout<'a> list
+    }
+
     // Calculates the layout for a single plot
     let plotLayout (height: int) (width: int) (ywidth: int) (xheight: int): PlotRegion =
         let yAxisRegion = {
@@ -87,34 +93,34 @@ module Layout =
 
         {| xsc = xsc; ysc = ysc |}
 
-    type LayoutMeasurement =
-        | PlotMeasurement of {| Plot: Plot; SharedXsc: ScaleConfig option; YAxisWidth: int |}
-        | VStackMeasurement of {| Children: LayoutMeasurement list; Weights: float list; YAxisWidth: int |}
-
-    let rec measureLayout (layout: Layout): LayoutMeasurement =
+    // Bubble up info from children to parent, annotating each node of the layout tree
+    let rec private measureLayout (layout: Layout): AnnotatedLayout<{| yAxisWidth: int; xscs: ScaleConfig list |}> =
         match layout with
         | Plot p ->
             // Get scaleconfigs
             // Calculate y-axis width
             let sc = plotScaleConfigs p
             let yAxisWidth = (p.YAxis.TickFormatter sc.ysc).MaxChars
-            PlotMeasurement {| Plot = p; YAxisWidth = yAxisWidth |}
+            { Node = layout; Annotation = {| yAxisWidth = yAxisWidth; xscs = [sc.xsc] |}; Children = [] }
         | VStack vs ->
-            // measurelayout on all children, and then get max
+            // measurelayout on all children, and then get max yAxisWidth, collect list of xsc
             let measurements =
                 vs.Plots
                 |> List.map(fun p -> measureLayout p)
             let maxYAxisWidth =
                 measurements
                 |> List.map(fun m ->
-                    match m with
-                    | PlotMeasurement x -> x.YAxisWidth
-                    | VStackMeasurement x -> x.YAxisWidth
+                    m.Annotation.yAxisWidth
                 )
                 |> List.max
-            VStackMeasurement {| Children = measurements; Weights = vs.Weights; YAxisWidth = maxYAxisWidth |}
+            let allXsc =
+                measurements
+                |> List.collect(fun m ->
+                    m.Annotation.xscs
+                )
+            { Node = layout; Annotation = {| yAxisWidth = maxYAxisWidth; xscs = allXsc |}; Children = measurements }
 
-    let splitHeight (h: int) (weights: float list): int list =
+    let private splitHeight (h: int) (weights: float list): int list =
         let normalizedWeights = 
             let total = List.sum weights
             if total = 0.0 then List.map (fun _ -> 1.0 / float weights.Length) weights
@@ -133,26 +139,53 @@ module Layout =
             |> List.fold (fun (acc: int[]) (i, _) -> acc.[i] <- acc.[i] + 1; acc) (Array.ofList floors)
             |> Array.toList
 
-    let rec renderLayout (height: int) (width: int) (lm: LayoutMeasurement): DrawOp list =
-        match lm with
-        | PlotMeasurement m ->
-            let p = m.Plot
-            let w = m.YAxisWidth + 1 // m.YAxisWidth is the max width of the tick label, + 1 for the axis itself
+    type private LayoutContext = {
+        YAxisWidth: int
+        SharedXsc: ScaleConfig option
+    }
+
+    // Render top-down, passing constraints down to children via LayoutContext
+    let rec private renderLayout (height: int) (width: int) (ctx: LayoutContext) (al: AnnotatedLayout<{| yAxisWidth: int; xscs: ScaleConfig list |}>): DrawOp list =
+
+        match al.Node with
+        | Plot p ->
+            // use the width from the layout context
+            let w = ctx.YAxisWidth + 1 // add 1 for the axis itself
             let sc = plotScaleConfigs p
+            
+            // Use the shared X-axis if given, else use the one we just computed.
+            let xsc =
+                match ctx.SharedXsc with
+                | Some sc -> sc
+                | None -> sc.xsc
+
             let region = plotLayout height width w 2 // hardcode xaxis height to 2 for now
 
-            Plot.Render p region sc.xsc sc.ysc
-        | VStackMeasurement m ->
-            let heights = splitHeight height m.Weights
+            Plot.Render p region xsc sc.ysc
+
+        | VStack vs ->
+            // Compute the appropriate layout context to pass down.
+            let w = al.Annotation.yAxisWidth
+            let sharedXsc =
+                match vs.ShareXAxis with // uhhh what if we're given an xAxisRange?
+                | false -> None
+                | true ->  // Compute the minX, maxX over all xsc
+                    Some { 
+                        Min = al.Annotation.xscs |> List.map(fun x -> x.Min) |> List.min
+                        Max = al.Annotation.xscs |> List.map(fun x -> x.Max) |> List.max
+                    }
+
+            let ctx' = { YAxisWidth = w; SharedXsc = sharedXsc }
+
+            let heights = splitHeight height vs.Weights
             let drawOps = [ 
-                for idx in 0 .. m.Children.Length - 1 do
-                    let ops = renderLayout (heights[idx]) width (m.Children[idx])
+                for idx in 0 .. al.Children.Length - 1 do
+                    let ops = renderLayout (heights[idx]) width ctx' (al.Children[idx])
                     let hSoFar = heights[0 .. (idx - 1)]
                     match hSoFar with
                     | [] -> yield! ops // first doesn't need to be translated downwards
                     | _ -> yield! Canvas.TranslateDrawOps (List.sum hSoFar) 0 ops
             ]
-
             drawOps
 
     let Render (height: int) (width: int) (layout: Layout): DrawOp list =
@@ -161,5 +194,19 @@ module Layout =
         // 2. Actually render
 
         let lm = measureLayout layout
-        let ops = renderLayout height width lm
+        let ctx = { 
+            YAxisWidth = lm.Annotation.yAxisWidth
+            SharedXsc =
+                match lm.Node with
+                | Plot _ -> None
+                | VStack vs ->
+                    if vs.ShareXAxis then
+                        Some { 
+                            Min = lm.Annotation.xscs |> List.map(fun x -> x.Min) |> List.min
+                            Max = lm.Annotation.xscs |> List.map(fun x -> x.Max) |> List.max
+                        }
+                    else
+                        None
+        }
+        let ops = renderLayout height width ctx lm
         ops
