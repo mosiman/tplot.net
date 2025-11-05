@@ -126,10 +126,15 @@ let candleDrawOps =
     |> Canvas.RenderAnsi
     |> Console.WriteLine
 
-let layout = Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
-
-Layout.Render 20 80 layout
+Layout.VStack {|
+        Plots = [
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan))
+        ]
+        Weights = [0.7; 0.3]
+        ShareXAxis = true
+|}
+|> Layout.Render 20 80
 |> Canvas.Paint (Canvas.New 20 80)
 |> Canvas.RenderAnsi
 |> Console.WriteLine
-

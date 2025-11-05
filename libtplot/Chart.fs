@@ -24,9 +24,6 @@ type Plot = {
 }
 
 module Plot =
-    // let New (height: int) (width: int) =
-    //     let defaultAxisConfig = { Show = true; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
-    //     { Height = height; Width = width; Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
     let New () =
         let defaultAxisConfig = { Show = true; AxisType = Numeric; TickFormatter = FloatFormat.FromScaleFloat }
         { Series = []; XAxis = defaultAxisConfig; YAxis = defaultAxisConfig }
