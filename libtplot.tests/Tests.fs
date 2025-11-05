@@ -1032,11 +1032,11 @@ type RenderIntegrationEdgeCaseTests(output: ITestOutputHelper) =
         // Scatter series 50-100
         let scatter = [ (50.0, 50.0); (60.0, 100.0); (70.0, 75.0) ]
         
-        let plot = Plot.New 10 20
+        let plot = Plot.New()
                     |> Plot.withCandlesticks candlesticks
                     |> Plot.withScatter scatter None
         
-        let ops = Plot.render plot
+        let ops = Plot.render 10 20 plot
         
         // Should generate operations for both series
         Assert.True(ops.Length > 0, "Should generate draw operations for multiple series")
@@ -1051,16 +1051,16 @@ type RenderIntegrationEdgeCaseTests(output: ITestOutputHelper) =
             { Timestamp = timestamp.AddMinutes(0.0); Open = 1.0; High = 3.0; Low = 0.0; Close = 2.0 };
         ]
         
-        let plot = Plot.New 1 1
+        let plot = Plot.New()
                     |> Plot.withCandlesticks candlesticks
         
-        let ops = Plot.render plot
+        let ops = Plot.render 1 1 plot
         
         // Should not throw an exception even with very small dimensions
         Assert.NotNull(ops)
         
         // This should not throw an exception
-        let ops = Plot.render plot
+        let ops = Plot.render 1 1 plot
         
         // Should return a valid (though probably empty) DrawOp list
         Assert.NotNull(ops)
@@ -1349,11 +1349,11 @@ type ChartIntegrationTests(output: ITestOutputHelper) =
         // Scatter series with range 80-90
         let scatter = [ (1.0, 80.0); (2.0, 85.0); (3.0, 90.0) ]
         
-        let plot = Plot.New 20 40
+        let plot = Plot.New()
                     |> Plot.withCandlesticks candlesticks
                     |> Plot.withScatter scatter None
         
-        let ops = Plot.render plot
+        let ops = Plot.render 20 40 plot
         
         // Should generate operations
         Assert.True(ops.Length > 0, "Should generate draw operations")
@@ -1369,10 +1369,10 @@ type ChartIntegrationTests(output: ITestOutputHelper) =
             { Timestamp = timestamp.AddMinutes(0.0); Open = 1.0; High = 3.0; Low = 0.0; Close = 2.0 };
         ]
         
-        let plot = Plot.New 15 30
+        let plot = Plot.New()
                     |> Plot.withCandlesticks candlesticks
         
-        let ops = Plot.render plot
+        let ops = Plot.render 15 30 plot
         
         // Operations should be translated to the appropriate coordinates within the data region
         Assert.True(ops.Length > 0, "Should generate draw operations")
