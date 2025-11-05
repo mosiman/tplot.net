@@ -166,10 +166,12 @@ module Layout =
         | VStack vs ->
             // Compute the appropriate layout context to pass down.
             let w = al.Annotation.yAxisWidth
+            // If sharedXsc is given we MUST use it. Otherwise, if we are starting a new "sharing boundary", compute the scale.
             let sharedXsc =
-                match vs.ShareXAxis with // uhhh what if we're given an xAxisRange?
-                | false -> None
-                | true ->  // Compute the minX, maxX over all xsc
+                match ctx.SharedXsc, vs.ShareXAxis with
+                | Some xsc, _ -> Some xsc
+                | None,     false -> None
+                | None,     true ->  // Compute the minX, maxX over all xsc
                     Some { 
                         Min = al.Annotation.xscs |> List.map(fun x -> x.Min) |> List.min
                         Max = al.Annotation.xscs |> List.map(fun x -> x.Max) |> List.max
@@ -196,17 +198,7 @@ module Layout =
         let lm = measureLayout layout
         let ctx = { 
             YAxisWidth = lm.Annotation.yAxisWidth
-            SharedXsc =
-                match lm.Node with
-                | Plot _ -> None
-                | VStack vs ->
-                    if vs.ShareXAxis then
-                        Some { 
-                            Min = lm.Annotation.xscs |> List.map(fun x -> x.Min) |> List.min
-                            Max = lm.Annotation.xscs |> List.map(fun x -> x.Max) |> List.max
-                        }
-                    else
-                        None
+            SharedXsc = None // TODO: render takes a viewRangeX param and we pass that in?
         }
         let ops = renderLayout height width ctx lm
         ops
