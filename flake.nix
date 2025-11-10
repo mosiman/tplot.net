@@ -105,8 +105,12 @@
           buildInputs = [
             pkgs.dotnet-sdk_9
             pkgs.fsautocomplete
+            pkgs.omnisharp-roslyn
+            pkgs.roslyn-ls
+            pkgs.csharpier
             pkgs.fantomas
             fflat  # Add fflat to your dev shell
+            pkgs.ncurses
           ];
           shellHook = ''
             # Set up environment variables to play nice with per-project
@@ -124,6 +128,7 @@
             # Set up dotnet to find the runtime libraries
             export DOTNET_ROOT="${pkgs.dotnet-sdk_9}"
             export LD_LIBRARY_PATH="${pkgs.dotnet-sdk_9}/shared/Microsoft.NETCore.App/9.0.10:${pkgs.lib.makeLibraryPath [pkgs.stdenv.cc.cc]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${pkgs.ncurses}/lib"
           '';
         };
       });
