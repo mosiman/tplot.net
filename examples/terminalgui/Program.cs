@@ -24,11 +24,13 @@ finally
     Application.Shutdown();
 }
 
+public record SMASeries(string Color, List<Tuple<double,double>> Points);
+
 public class ExampleTplotView : View
 {
     List<OHLC> _ohlc = [];
     // (color string, (double,double) list) indexed by lookback period
-    Dictionary<int, Tuple<string, List<Tuple<double,double>>>> _smaSeries = [];
+    Dictionary<int, SMASeries> _smaSeries = [];
 
     public ExampleTplotView()
     {
@@ -44,9 +46,9 @@ public class ExampleTplotView : View
         plot = PlotModule.asTimeSeries(plot);
         plot = PlotModule.withCandlesticks(ListModule.OfSeq(_ohlc), plot);
 
-        foreach (var item in _smaSeries)
+        foreach (var kv in _smaSeries)
         {
-            var color = item.Value.Item1 switch
+            var color = kv.Value.Color switch
             {
                 "blue" => Colors.blue,
                 "green" => Colors.green,
@@ -54,7 +56,7 @@ public class ExampleTplotView : View
                 "yellow" => Colors.yellow,
                 _ => Colors.white
             };
-            plot = PlotModule.withScatter(ListModule.OfSeq(item.Value.Item2), FSharpOption<libtplot.Color>.Some(color), plot);
+            plot = PlotModule.withScatter(ListModule.OfSeq(kv.Value.Points), FSharpOption<libtplot.Color>.Some(color), plot);
         }
 
         var drawOps = PlotModule.render(height, width, plot);
@@ -114,7 +116,7 @@ public class ExampleTplotView : View
                 return new Tuple<double,double>(lastTs, avgClose);
         });
 
-        _smaSeries[lookback] = new Tuple<string, List<Tuple<double,double>>>(color, series.ToList());
+        _smaSeries[lookback] = new SMASeries(color, series.ToList());
     }
 
     public void RemoveSMA(int lookback)
@@ -190,13 +192,9 @@ public class ExampleWindow : Window
         var plotView = new ExampleTplotView
         {
             X = 0,
-
             Y = 0,
-
             Width = Dim.Percent(70),
-
             Height = Dim.Percent(70),
-
             BorderStyle = LineStyle.Single,
         };
 

@@ -228,6 +228,34 @@ module Drawing =
 
         applyColor operations color
 
+    let DrawLines (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (pts: (float * float) list): DrawOp list =
+        // Draws lines between the points
+        // TODO refactor PointToPixel so that it doesn't take a dataregion? feels awkward
+        let dr = { Height = height; Width = width; XScale = xsc; YScale = ysc }
+
+        // Convert points to SubCells
+        let subCells = 
+            pts
+            |> List.choose (fun (x, y) ->
+                Geometry.PointToPixel dr Braille {X = x; Y = y} // TODO how to expose to user what kind of resolution?
+            )
+
+        // Pretty sure I'm drawing the boundaries twice but whatever
+        let subCellLines = 
+            subCells
+            |> List.windowed 2
+            |> List.map(fun subcellPair ->
+                let c0 = subcellPair[0]
+                let c1 = subcellPair[1]
+                Geometry.BresenhamSubcell Braille c0 c1
+            )
+            |> List.concat
+
+        let operations = Canvas.DrawSubCells subCellLines Braille
+
+        applyColor operations color
+
+
     let DrawHighlightColumns (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (xs: float list): DrawOp list =
         // Emits DrawOps at the column corresponding with xs in the dataregion, using color as the background.
         // All rows at the specified column will be highlighted.

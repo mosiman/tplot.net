@@ -65,6 +65,30 @@ module Geometry =
         | false, _, false ->
             let pts = plotLineHigh x0 y0 x1 y1
             pts.ToArray() |> List.ofArray
+
+    let BresenhamSubcell (res: Resolution) (p0: SubCell) (p1: SubCell): SubCell list =
+        // Make use of the existing bresenham implementation by converting subcells into pixel space and then back.
+        let (subWidth, subHeight) = Resolution.resolutionDimensions res
+
+        let p0': Pixel = {Row = (p0.Pixel.Row * subHeight) + p0.SubY; Col = (p0.Pixel.Col * subWidth) + p0.SubX} // is SubX increasing right, SubY increasing down?
+        let p1': Pixel = {Row = (p1.Pixel.Row * subHeight) + p1.SubY; Col = (p1.Pixel.Col * subWidth) + p1.SubX} // is SubX increasing right, SubY increasing down?
+
+        let l' = Bresenham p0' p1'
+
+        // Convert back to subcell space
+        // possibly worth moving this to its own function?
+
+        let l = [
+            for p' in l' do
+                let row = p'.Row / subHeight
+                let subY = p'.Row % subHeight
+                let col = p'.Col / subWidth
+                let subX = p'.Col % subWidth
+
+                { Pixel = {Row = row; Col = col}; SubX = subX; SubY = subY}
+        ]
+
+        l
         
     let PointToPixel (region: DataRegion) (res: Resolution) (p: Point): SubCell option = 
         let x = p.X

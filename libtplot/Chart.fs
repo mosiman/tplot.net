@@ -43,6 +43,9 @@ module Plot =
     let withScatter (scatter: (float * float) list) (color: Color option) (plot: Plot) =
         { plot with Series = plot.Series @ [ Scatter (scatter, Some {Color = color}) ] }
 
+    let withLines (points: (float * float) list) (color: Color option) (plot: Plot) =
+        { plot with Series = plot.Series @ [ Line (points, Some {Color = color}) ] }
+
     let withColumnHighlight (xs: float list) (color: Color option) (plot: Plot) =
         { plot with Series = plot.Series @ [ ColumnHighlight (xs, Some {Color = color}) ] }
 
@@ -156,6 +159,12 @@ module Plot =
                             | Some x -> x.Color
                             | None -> None
                         Drawing.DrawScatter dr.Height dr.Width xsc ysc color (pts |> fst) 
+                    | Line pts -> 
+                        let color = 
+                            match (pts |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawLines dr.Height dr.Width xsc ysc color (pts |> fst) 
                     | ColumnHighlight s ->
                         let color =
                             match (s |> snd) with
@@ -164,7 +173,6 @@ module Plot =
 
                         let xs = s |> fst
                         Drawing.DrawHighlightColumns dr.Height dr.Width xsc ysc color xs
-                    | _ -> []
                 yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
         ]
 
@@ -189,6 +197,12 @@ module Plot =
                             | Some x -> x.Color
                             | None -> None
                         Drawing.DrawScatter dr.Height dr.Width xsc ysc color (pts |> fst) 
+                    | Line pts -> 
+                        let color = 
+                            match (pts |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawLines dr.Height dr.Width xsc ysc color (pts |> fst) 
                     | ColumnHighlight s ->
                         let color =
                             match (s |> snd) with
@@ -197,7 +211,6 @@ module Plot =
 
                         let xs = s |> fst
                         Drawing.DrawHighlightColumns dr.Height dr.Width xsc ysc color xs
-                    | _ -> []
                 yield! dataDrawOps |> Canvas.TranslateDrawOps plotRegions.Data.Row plotRegions.Data.Col
         ]
 
