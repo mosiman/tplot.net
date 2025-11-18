@@ -2,9 +2,15 @@ namespace libtplot
 
 open System;
 
+
 type Layout =
     | Plot of Plot
-    | VStack of {| Plots: Layout list; Weights: float list; ShareXAxis: bool |}
+    | VStack of VStackConfig
+and VStackConfig = {
+    Plots: Layout list
+    Weights: float list
+    ShareXAxis: bool
+}
 
 module Layout =
     type AnnotatedLayout<'a> = {
@@ -53,10 +59,17 @@ module Layout =
                 match s with
                 | Candlestick (dat, config) -> 
                     {| 
-                        XMax = Some (float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
-                        XMin = Some (float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
-                        YMax = Some ((List.maxBy (fun c -> c.High) dat).High)
-                        YMin = Some ((List.minBy (fun c -> c.Low) dat).Low)
+                        XMax = Some (float (List.maxBy (fun (c: OHLC) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        XMin = Some (float (List.minBy (fun (c: OHLC) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        YMax = Some ((List.maxBy (fun (c: OHLC) -> c.High) dat).High)
+                        YMin = Some ((List.minBy (fun (c: OHLC) -> c.Low) dat).Low)
+                    |}
+                | Volume (dat, config) -> 
+                    {| 
+                        XMax = Some (float (List.maxBy (fun (c: OHLCV) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        XMin = Some (float (List.minBy (fun (c: OHLCV) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        YMax = Some ( dat |> List.map(fun c -> c.Volume) |> List.max )
+                        YMin = Some ( dat |> List.map(fun c -> c.Volume) |> List.min )
                     |}
                 | Scatter (dat, config) ->
                     {| 

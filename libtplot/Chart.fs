@@ -13,6 +13,7 @@ type SeriesConfig = {
 // arrays and primitive types. But that's a later problem
 type Series =
     | Candlestick of (OHLC list * SeriesConfig option)
+    | Volume of (OHLCV list * SeriesConfig option)
     | Scatter of ((float * float) list * SeriesConfig option)
     | Line of ((float * float) list * SeriesConfig option)
     | ColumnHighlight of (float list * SeriesConfig option)
@@ -40,8 +41,12 @@ module Plot =
     let withCandlesticks (candles: OHLC list) (plot: Plot) =
         { plot with Series = plot.Series @ [ Candlestick (candles, None)] }
 
+    let withVolume (candles: OHLCV list) (plot: Plot) =
+        { plot with Series = plot.Series @ [ Volume (candles, None)] }
+
     let withScatter (scatter: (float * float) list) (color: Color option) (plot: Plot) =
         { plot with Series = plot.Series @ [ Scatter (scatter, Some {Color = color}) ] }
+
 
     let withLines (points: (float * float) list) (color: Color option) (plot: Plot) =
         { plot with Series = plot.Series @ [ Line (points, Some {Color = color}) ] }
@@ -98,10 +103,17 @@ module Plot =
                 match s with
                 | Candlestick (dat, config) -> 
                     {| 
-                        XMax = Some (float (List.maxBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
-                        XMin = Some (float (List.minBy (fun c -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
-                        YMax = Some ((List.maxBy (fun c -> c.High) dat).High)
-                        YMin = Some ((List.minBy (fun c -> c.Low) dat).Low)
+                        XMax = Some (float (List.maxBy (fun (c: OHLC) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        XMin = Some (float (List.minBy (fun (c: OHLC) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        YMax = Some ((List.maxBy (fun (c: OHLC) -> c.High) dat).High)
+                        YMin = Some ((List.minBy (fun (c: OHLC) -> c.Low) dat).Low)
+                    |}
+                | Volume (dat, config) -> 
+                    {| 
+                        XMax = Some (float (List.maxBy (fun (c: OHLCV) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        XMin = Some (float (List.minBy (fun (c: OHLCV) -> float c.Timestamp.Ticks) dat).Timestamp.Ticks)
+                        YMax = Some ( dat |> List.map(fun c -> c.Volume) |> List.max )
+                        YMin = Some ( dat |> List.map(fun c -> c.Volume) |> List.min )
                     |}
                 | Scatter (dat, config) ->
                     {| 
@@ -153,6 +165,12 @@ module Plot =
                     match s with
                     | Candlestick cs -> 
                         Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc (cs |> fst)
+                    | Volume cs -> 
+                        let color = 
+                            match (cs |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawVolume dr.Height dr.Width xsc ysc color (cs |> fst)
                     | Scatter pts -> 
                         let color = 
                             match (pts |> snd) with
@@ -191,6 +209,12 @@ module Plot =
                     match s with
                     | Candlestick cs -> 
                         Drawing.DrawCandlesticks dr.Height dr.Width xsc ysc (cs |> fst)
+                    | Volume cs ->
+                        let color = 
+                            match (cs |> snd) with
+                            | Some x -> x.Color
+                            | None -> None
+                        Drawing.DrawVolume dr.Height dr.Width xsc ysc color (cs |> fst)
                     | Scatter pts -> 
                         let color = 
                             match (pts |> snd) with

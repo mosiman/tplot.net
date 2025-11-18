@@ -34,6 +34,15 @@ type OHLC = {
     Close: float
 }
 
+type OHLCV = {
+    Timestamp: System.DateTime
+    Open: float
+    High: float
+    Low: float
+    Close: float
+    Volume: float
+}
+
 type Region = {
     Row: int
     Col: int

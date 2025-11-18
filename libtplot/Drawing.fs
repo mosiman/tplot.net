@@ -51,7 +51,7 @@ module Drawing =
 
         applyColor operations color
 
-    let SparkLine (values: float[]) (width: int) (color: Color option): DrawOp list =
+    let SparkLine (height: int) (width: int) (color: Color option) (values: float[]): DrawOp list =
         match values with
         | [||] -> []
         | _ ->
@@ -68,16 +68,37 @@ module Drawing =
             let bucketMax = List.max bucketRepresentatives
             let bucketMin = List.min bucketRepresentatives
 
-            // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets 7 (corresponding to indexes in chars)
-            let scaledBucketReps = List.map (fun v -> 7.  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
+            // Scale each value between max and min, such that the smallest value gets 0 and the largest value gets (height * 8) - 1 (corresponding to indexes in chars)
+            let maxValIdx = float ((height * chars.Length) - 1)
+            let scaledBucketReps = List.map (fun v -> maxValIdx  * ((v - bucketMin) / (bucketMax - bucketMin))) bucketRepresentatives
 
             // plot each char, rounding the scaledBucketReps such that they map to an index of chars
             let operations = 
                 [0 .. buckets.Length - 1]
                 |> List.map (fun xi ->
                     let charsIdx = int(Math.Round(scaledBucketReps[xi]))
-                    DrawOp.New {Row = 0; Col = xi} chars[charsIdx]
+                    let fullBlocks = charsIdx / chars.Length
+                    let partialBlocks = charsIdx % chars.Length
+
+                    let drawOps = [
+                        // Draw the full blocks
+                        for i in (height - fullBlocks) .. (height - 1)  do
+                            yield DrawOp.New {Row = i; Col = xi} chars[chars.Length - 1]
+                        // Draw the partial block
+                        // In the case where partialBlocks = 0:
+                        // If there were no full blocks, use chars[0] because I don't like the look of an empty column.
+                        // But if there was a full block, then use ' '
+                        if partialBlocks = 0 && fullBlocks = 0 then
+                            yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = xi} chars[partialBlocks]
+                        else if partialBlocks = 0 && fullBlocks > 0 then
+                            yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = xi} ' '
+                        else
+                            yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = xi} chars[partialBlocks]
+                    ]
+
+                    drawOps
                 )
+                |> List.concat
             applyColor operations color
 
     // TODO: should have a decent text-drawing function. For now, this will do.
@@ -130,6 +151,35 @@ module Drawing =
 
         applyColor operations color
 
+    let DrawBar (height: int) (ysc: ScaleConfig) (color: Color option) (col: int) (y: float): DrawOp list =
+        // Draws a bar at col and height y, scaled to ysx
+        let chars = [| '▁'; '▂'; '▃'; '▄'; '▅'; '▆'; '▇'; '█' |]
+        let maxValIdx = float ((height * chars.Length) - 1)
+        let scaledY = maxValIdx  * ((y - ysc.Min) / (ysc.Max - ysc.Min))
+
+        let charIdx = int(Math.Round(scaledY))
+
+        let fullBlocks = charIdx / chars.Length
+        let partialBlocks = charIdx % chars.Length
+
+        let drawOps = [
+            // Draw the full blocks
+            for i in (height - fullBlocks) .. (height - 1)  do
+                yield DrawOp.New {Row = i; Col = col} chars[chars.Length - 1]
+            // Draw the partial block
+            // In the case where partialBlocks = 0:
+            // If there were no full blocks, use chars[0] because I don't like the look of an empty column.
+            // But if there was a full block, it should be a no-op
+            if partialBlocks = 0 && fullBlocks = 0 then
+                yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = col} chars[partialBlocks]
+            // else if partialBlocks = 0 && fullBlocks > 0 then
+                // yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = col} ' '
+            else
+                yield DrawOp.New {Row = (height - 1) - fullBlocks; Col = col} chars[partialBlocks]
+        ]
+
+        applyColor drawOps color
+
     // Pixel represents the where the candle starts from the top
     let DrawCandle (height: int) (ysc: ScaleConfig) (pixel: Pixel) (candle: OHLC): DrawOp list =
         // We will use the following characters to render a candle:
@@ -180,14 +230,7 @@ module Drawing =
         ]
         drawOps
 
-    let DrawCandlesticks (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (candles: OHLC list): DrawOp list =
-        // NOTE: CandlestickPlot COMBINES CANDLES so that it fits within the data region.
-        // TODO: make this configurable in the future (but not now, too much effort)
-        //       - Dense data: (more candles than width) option to switch to lineplot of avg or close or something like that
-        //       - Sparse data: (less candles than width) option to switch to braille candles that expand to the width.
-        //       - Specify color for bull bar vs bear bar
-
-        let bucketedCandles =
+    let bucketedOHLC (width: int) (xsc: ScaleConfig) (candles: OHLC list): (int * OHLC) list =
             candles
             |> List.groupBy(fun c ->
                 // Scale the candles [0, width - 1] and return the width index index
@@ -209,9 +252,64 @@ module Drawing =
                 idx, { Timestamp = o.Timestamp; Open = o.Open; High = h.High; Low = l.Low; Close = c.Close}
             )
 
+    let bucketedOHLCV (width: int) (xsc: ScaleConfig) (candles: OHLCV list): (int * OHLCV) list =
+            candles
+            |> List.groupBy(fun c ->
+                // Scale the candles [0, width - 1] and return the width index index
+                let timeSpan = xsc.Max - xsc.Min
+                let t = float c.Timestamp.Ticks
+                // If we have a "degenerate" range as the nerds would say, plot everything in the middle
+                let normalized = if timeSpan <= 0.0 then float width / 2.0 else (t - xsc.Min) / timeSpan
+                let scaledIndex = normalized * float width
+                // Clamp index to be within [0, width - 1]
+                int scaledIndex |> max 0 |> min (width - 1)
+            )
+            |> List.map ( fun (idx, cg) ->
+                // Take the first open, last close, max high, and min low. Timestamp is on the open.
+                let o = cg |> List.sortBy(fun c -> c.Timestamp) |> List.head
+                let h = cg |> List.maxBy(fun c -> c.High)
+                let l = cg |> List.minBy(fun c -> c.Low)
+                let c = cg |> List.sortBy(fun c -> c.Timestamp) |> List.last
+
+                // For volume, not sure if I should be using sum instead?
+                // Problem with sum is that it fucks up the y-axis scale,
+                // and the actual summed volume isn't known earlier.
+                // Either bodge it and overwrite the ysc in DrawVolume, or use an aggregate that
+                // stays within ysc (like avg, median, etc)
+                let v = cg |> List.map(fun c -> c.Volume) |> List.sum
+
+                idx, { Timestamp = o.Timestamp; Open = o.Open; High = h.High; Low = l.Low; Close = c.Close; Volume = v}
+            )
+        
+    let DrawCandlesticks (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (candles: OHLC list): DrawOp list =
+        // NOTE: CandlestickPlot COMBINES CANDLES so that it fits within the data region.
+        // TODO: make this configurable in the future (but not now, too much effort)
+        //       - Dense data: (more candles than width) option to switch to lineplot of avg or close or something like that
+        //       - Sparse data: (less candles than width) option to switch to braille candles that expand to the width.
+        //       - Specify color for bull bar vs bear bar
+
+        let bucketedCandles = bucketedOHLC width xsc candles
+
         [ for idx, c in bucketedCandles do
             yield! DrawCandle (height - 1) ysc {Row = 0; Col = idx} c ]
 
+    let DrawVolume (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (candles: OHLCV list): DrawOp List =
+
+        let bucketedCandles = bucketedOHLCV width xsc candles
+
+        // Since bucketedCandles sums the volume, we need to adjust the y-axis scale
+        let ysc' = {
+            Max = bucketedCandles |> List.map(fun (_, c) -> c.Volume) |> List.max
+            Min = bucketedCandles |> List.map(fun (_, c) -> c.Volume) |> List.min
+        }
+
+        let drawOps = [
+            for idx, c in bucketedCandles do
+                // yield! DrawBar (height - 1) ysc' color idx c.Volume
+                yield! DrawBar height ysc' color idx c.Volume
+        ]
+
+        drawOps
 
     let DrawScatter (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig) (color: Color option) (pts: (float * float) list): DrawOp list =
         // TODO refactor PointToPixel so that it doesn't take a dataregion? feels awkward
