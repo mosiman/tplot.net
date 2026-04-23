@@ -2,13 +2,33 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+    unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, unstable, flake-utils }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
+        pkgsunstable = import unstable { inherit system; };
+
+        sagefs = pkgs.buildDotnetGlobalTool {
+          pname = "SageFs";
+          version = "0.6.192";
+
+          executables = [ "sagefs" ];
+
+          nugetHash = "sha256-3PBWjRig8Al/SzPXx891TcUCKw52hAjhF1FgPR5Af78=";
+
+          dotnet-sdk = pkgsunstable.dotnet-sdk_10;
+          dotnet-runtime = pkgsunstable.dotnet-runtime_10;
+
+          meta = with pkgs.lib; {
+            description = "Eliminates the F# edit-build-run cycle by providing a live development server with hot reload, full project context, and live unit testing.";
+            homepage = "https://github.com/willehrendreich/sagefs";
+            platforms = platforms.unix;
+          };
+        };
         
         # Package fflat as a dotnet global tool
         # Verrrrrry jank
@@ -21,8 +41,8 @@
 
           nugetHash = "sha256-852q1D8Om6vKaJQz6fvNsYw7UM3ZnFjeYzSVz0AQpl4=";
 
-          dotnet-sdk = pkgs.dotnet-sdk_9;
-          dotnet-runtime = pkgs.dotnet-runtime_9;
+          dotnet-sdk = pkgs.dotnet-sdk_10;
+          dotnet-runtime = pkgs.dotnet-runtime_10;
 
           nativeBuildInputs = [ pkgs.autoPatchelfHook ];
           buildInputs = [ 
@@ -101,15 +121,17 @@
         packages.fflat = fflat;
         packages.default = fflat;
 
+
         devShell = pkgs.mkShell {
           buildInputs = [
-            pkgs.dotnet-sdk_9
-            pkgs.fsautocomplete
+            pkgsunstable.dotnet-sdk_10
+            pkgsunstable.fsautocomplete
             pkgs.omnisharp-roslyn
             pkgs.roslyn-ls
             pkgs.csharpier
             pkgs.fantomas
             fflat  # Add fflat to your dev shell
+            sagefs
             pkgs.ncurses
           ];
           shellHook = ''
@@ -123,11 +145,11 @@
 
             export TOOLPATH="$(pwd)/.dotnet"
             export NUGET_PACKAGES="$(pwd)/.nuget"
-            export PATH="$TOOLPATH:${pkgs.dotnet-sdk_9}/bin:$PATH"
+            export PATH="$TOOLPATH:${pkgsunstable.dotnet-sdk_10}/bin:$PATH"
             
             # Set up dotnet to find the runtime libraries
-            export DOTNET_ROOT="${pkgs.dotnet-sdk_9}"
-            export LD_LIBRARY_PATH="${pkgs.dotnet-sdk_9}/shared/Microsoft.NETCore.App/9.0.10:${pkgs.lib.makeLibraryPath [pkgs.stdenv.cc.cc]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            export DOTNET_ROOT="${pkgsunstable.dotnet-sdk_10}"
+            # export LD_LIBRARY_PATH="${pkgs.dotnet-sdk_9}/shared/Microsoft.NETCore.App/9.0.10:${pkgs.lib.makeLibraryPath [pkgs.stdenv.cc.cc]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${pkgs.ncurses}/lib"
           '';
         };

@@ -57,6 +57,7 @@ module Plot =
     // Maybe move this to its own module? module Layout
     let CalculatePlotLayout (height: int) (width: int) (xsc: ScaleConfig) (ysc: ScaleConfig): PlotRegion =
         let yscStr = FloatFormat.FromScaleFloat ysc
+
         let xscStr = FloatFormat.FromScaleFloat xsc
 
         let yAxisWidth = yscStr.MaxChars + 1 // space for tick label + axis itself
