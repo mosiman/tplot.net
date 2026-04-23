@@ -68,7 +68,7 @@ public class ExampleTplotView : View
 
             // Unfortunately, foreground and background can't be set independently.
             // Furthermore, there is no "default" setting, so I can't say "use no background / terminal default"
-            // Makes it ugly AF setting the black background
+            // This is visually imperfect because setting only the foreground color is not supported here.
             // four cases:
             // !hasFg, !hasBg -> Default
             // hasFg, !hasBg -> Constructors for setting foreground, use black background :(

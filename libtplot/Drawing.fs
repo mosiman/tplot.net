@@ -7,9 +7,8 @@ open System;
 module Drawing =
 
     let applyColor (ops: DrawOp list) (color: Color option): DrawOp list =
-        // It's kinda doodoo that we generate ops and then have to do another pass to apply color,
-        // but I was too lazy to change all the DrawOp.New calls to include |> WithForeground ...
-        // This is low hanging fruit for when we need to eek out some more performance.
+        // Color is currently applied as a separate pass after geometry generation.
+        // This keeps the drawing helpers simple, and can be optimized later if needed.
 
         match color with
         | Some _ -> ops |> List.map(fun op -> op |> DrawOp.WithForeground color)

@@ -2,3 +2,16 @@
 **/bin/
 **/obj/
 .nuget/
+.codex
+.crush/
+.DS_Store
+*.log
+log.txt
+test
+todo.txt
+CRUSH.md
+GEMINI.md
+notes/
+examples/terminalgui/log.txt
+examples/terminalgui/todo.md
+libtplot/.SageFs/

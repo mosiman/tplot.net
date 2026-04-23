@@ -30,9 +30,8 @@
           };
         };
         
-        # Package fflat as a dotnet global tool
-        # Verrrrrry jank
-        # Mostly LLM'd, so it feels hella duct-taped
+        # Package fflat as a dotnet global tool.
+        # This wrapper is a pragmatic compatibility layer for the current Nix environment.
         # https://claude.ai/chat/eb3b60eb-600a-4dd5-9433-b0ac2559835d
         # https://claude.ai/chat/630b6156-a13f-4e94-adab-967af4501b05
         fflat-unwrapped = pkgs.buildDotnetGlobalTool {

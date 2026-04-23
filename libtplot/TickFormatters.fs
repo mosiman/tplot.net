@@ -6,9 +6,8 @@ open System
 // I imagine I'll want to do some fancy formatting in the future, so let's put it in its own module even if the implementation is currently very simple.
 module FloatFormat =
     let Multiple (ticks: float list): string list =
-        // The simplest approach is to just yolo it and format it with `G` and let it choose fixed point
-        // vs scientific
-        // I can't stress enough that this is very poopoo, but I'm too lazy to make it better.
+        // Keep this simple for now by relying on `G` formatting and increasing precision
+        // until the rendered labels are distinct.
         // Ideal formatting cases:
         // - [ 0.9999232575641008; -0.9999232575641009] -> [ "0.9"; "-0.9" ] // 4 chars
         // - [ 12000; 13000 ] -> [ "12K"; "13K" ] // but if we have a 5 character allowance, is [ "12000"; "13000" ] more clear? maybe
@@ -19,7 +18,7 @@ module FloatFormat =
         // - Character allowance in the API allows us to control how much space the axes take, therefore allowing more resolution in the data region.
         // - Character allowance in the API means we have to figure out what to do when the character allowance and precision of the given values just don't work out.
         //     - E.g. how do you differentiate [ 130002.3; 130006.2 ] when you only have a character allowance of 4 or 5? Maybe ["13K+2"; "13K+6"] but it makes it confusing to mix with scientific notation.
-        // - Too much effort, we'll just live with the shit that the general formatter gives us
+        // - For now, prefer a simple general-purpose formatter over more complex abbreviation logic
         // - Should we maximize the character allowance? e.g. [0.9; -0.9] better or worse than [0.999; -0.999] if character allowance allows?
 
         let maxPrecision = 16

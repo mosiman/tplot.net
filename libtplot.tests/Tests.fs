@@ -476,7 +476,7 @@ type DrawingTests(output: ITestOutputHelper) =
     [<Fact>]
     let ``Drawing.SparkLine creates correct characters`` () =
         let values = [| 1.; 2.; 3.; 4.; 5. |]
-        let ops = Drawing.SparkLine values 5 None
+        let ops = Drawing.SparkLine 1 5 None values
         let opsMap =
             ops
             |> List.map(fun o -> (o.Pixel.Row, o.Pixel.Col), o.Char)
@@ -1407,10 +1407,10 @@ type RobustnessTests(output: ITestOutputHelper) =
     let ``SparkLine with empty data list returns empty DrawOp list`` () = 
         let emptyValues: float[] = [||]
         
-        let ops = Drawing.SparkLine emptyValues 10 None
+        let ops = Drawing.SparkLine 1 10 None emptyValues
         
         Assert.NotNull(ops)
-        Assert.Equal(0, ops.Length)
+        Assert.Equal(0, List.length ops)
 
     [<Fact>]
     let ``Line drawing with empty points returns empty DrawOp list`` () = 
