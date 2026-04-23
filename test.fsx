@@ -10,7 +10,7 @@ Console.WriteLine "----- SPARKLINE AND BLITTING DEMO -----"
 let slValues = [| 10.0; 15.0; 12.0; 20.0; 8.0; 10.0; 15.0; 12.0 |]
 let slWidth = 10
 
-let sparkLineCvs = Drawing.SparkLine slValues slWidth (Some Colors.yellow)
+let sparkLineCvs = Drawing.SparkLine 2 slWidth (Some Colors.yellow) slValues
 
 let border = Drawing.Box 20 80 None
 
@@ -36,7 +36,7 @@ Canvas.Paint (Canvas.New 20 80) drawOps1
 // Try rendering some candles
 let ltcusdt = 
     CsvFile.Load(__SOURCE_DIRECTORY__ + "/data/ltcusdt_15m_20230101_20230430.csv").Rows
-    |> Seq.take 200
+    // |> Seq.take 200
     |> Seq.map(fun r ->
         {
             Timestamp = r.["timestamp"].AsDateTime()
@@ -44,6 +44,21 @@ let ltcusdt =
             High = r.["high"].AsFloat()
             Low = r.["low"].AsFloat()
             Close = r.["close"].AsFloat()
+        }
+    )
+    |> Seq.toList
+
+let ltcusdtohlcv = 
+    CsvFile.Load(__SOURCE_DIRECTORY__ + "/data/ltcusdt_15m_20230101_20230430.csv").Rows
+    // |> Seq.take 200
+    |> Seq.map(fun r ->
+        {
+            Timestamp = r.["timestamp"].AsDateTime()
+            Open = r.["open"].AsFloat()
+            High = r.["high"].AsFloat()
+            Low = r.["low"].AsFloat()
+            Close = r.["close"].AsFloat()
+            Volume = r.["volume"].AsFloat()
         }
     )
     |> Seq.toList
@@ -123,9 +138,9 @@ let highlightColorRed = Rgb (122uy,47uy,65uy)
 let candleDrawOps = 
     Plot.New()
     |> Plot.asTimeSeries
+    |> Plot.withCandlesticks ltcusdt
     |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan)
     |> Plot.withScatter ltcusdtATRLower (Some Colors.magenta)
-    |> Plot.withCandlesticks ltcusdt
     |> Plot.withColumnHighlight (randomCols 5) (Some highlightColorGreen)
     |> Plot.withColumnHighlight (randomCols 3) (Some highlightColorRed)
     |> Plot.render 20 80
@@ -133,15 +148,73 @@ let candleDrawOps =
     |> Canvas.RenderAnsi
     |> Console.WriteLine
 
-Layout.VStack {|
+let volrender = 
+    Plot.New()
+    |> Plot.asTimeSeries
+    |> Plot.withVolume ltcusdtohlcv
+    |> Plot.render 20 80
+
+// Find elements outside of 20 80
+let badOps =
+    volrender
+    |> List.filter(fun op -> op.Pixel.Col < 0 || op.Pixel.Col > 80 || op.Pixel.Row < 0 || op.Pixel.Row > 20)
+printfn "Bad volume render ops: %A" badOps
+
+Layout.VStack {
         Plots = [
-            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
-            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withScatter ltcusdtATRUpperBIG (Some Colors.cyan))
-            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt)
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks ltcusdt |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan))
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withVolume ltcusdtohlcv)
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withScatter ltcusdtATRUpper (Some Colors.cyan))
         ]
         Weights = [0.5; 0.25; 0.25]
         ShareXAxis = true
-|}
+}
+|> Layout.Render 40 120
+|> Canvas.Paint (Canvas.New 40 120)
+|> Canvas.RenderAnsi
+|> Console.WriteLine
+
+
+// let windowStart = new DateTime(2023,1,14,14,29,11);
+// let windowEnd = new DateTime(2023,1,17,3,50,50);
+
+let windowStart = new DateTime(2023,1,7,8,37,30);
+let windowEnd = new DateTime(2023,1,7,13,7,30);
+
+printfn "Window start: %A" windowStart
+printfn "Window end: %A" windowEnd
+printfn "ltcusdt first: %A" (ltcusdt |> List.head)
+printfn "ltcusdt last: %A" (ltcusdt |> List.last)
+
+let filteredLtcusdt = ltcusdt |> List.filter(fun x -> x.Timestamp >= windowStart && x.Timestamp <= windowEnd)
+let filteredLtcusdtohlcv = ltcusdtohlcv |> List.filter(fun x -> x.Timestamp >= windowStart && x.Timestamp <= windowEnd)
+
+
+Plot.New()
+|> Plot.asTimeSeries
+|> Plot.withCandlesticks (ltcusdt |> List.filter(fun x -> x.Timestamp >= windowStart && x.Timestamp <= windowEnd))
+|> Plot.withLines (maFast |> List.filter(fun x -> (fst x) >= (float)windowStart.Ticks && (fst x) <= (float)windowEnd.Ticks)) (Some Colors.cyan)
+// |> Plot.withColumnHighlight (randomCols 5) (Some highlightColorGreen)
+// |> Plot.withColumnHighlight (randomCols 3) (Some highlightColorRed)
+|> Plot.render 20 80
+|> Canvas.Paint (Canvas.New 20 80)
+|> Canvas.RenderAnsi
+|> Console.WriteLine
+
+Layout.VStack {
+        Plots = [
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks filteredLtcusdt)
+            Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withVolume filteredLtcusdtohlcv)
+        ]
+        Weights = [0.75; 0.25]
+        ShareXAxis = true
+}
+|> Layout.Render 40 120
+|> Canvas.Paint (Canvas.New 40 120)
+|> Canvas.RenderAnsi
+|> Console.WriteLine
+
+Layout.Plot (Plot.New() |> Plot.asTimeSeries |> Plot.withCandlesticks filteredLtcusdt)
 |> Layout.Render 40 120
 |> Canvas.Paint (Canvas.New 40 120)
 |> Canvas.RenderAnsi
